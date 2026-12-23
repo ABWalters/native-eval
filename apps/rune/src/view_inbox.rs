@@ -6,7 +6,7 @@ use crate::model::Pull;
 use crate::state::State;
 use crate::style::{self, Pal};
 
-pub fn inbox_page(s: &State, p: &Pal) -> El {
+pub fn inbox_page(s: &State, p: &Pal, bottom: f32) -> El {
     col()
         .key("inbox")
         .w_full()
@@ -18,7 +18,7 @@ pub fn inbox_page(s: &State, p: &Pal) -> El {
                 .w_full()
                 .px(12.0)
                 .pt(24.0)
-                .pb(48.0)
+                .pb(48.0 + bottom)
                 .gap(20.0)
                 .child(header(s.pulls.len(), p))
                 .child(if s.pulls.is_empty() {
