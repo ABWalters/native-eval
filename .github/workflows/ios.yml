@@ -255,3 +255,27 @@ jobs:
           path: dist/pr-blood.ipa
           if-no-files-found: error
           retention-days: 7
+      # The glue around Blood's host is this repo's own, so check that it launches and draws.
+      - name: Launch in the Simulator and take a screenshot
+        run: |
+          set -euo pipefail
+          harness/ios/build-blood.sh "$RUNNER_TEMP/stage-sim" "$RUNNER_TEMP/sim" simulator
+          app=$RUNNER_TEMP/sim/PRBlood.app
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleSupportedPlatforms:0 iPhoneSimulator' "$app/Info.plist"
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[]
+            | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))]
+            | last | .udid')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          pid=$(xcrun simctl launch "$device" dev.abwalters.nativeeval.blood | awk '{print $NF}')
+          sleep 20
+          mkdir -p shots
+          xcrun simctl io "$device" screenshot shots/blood-ios-simulator.png
+          kill -0 "$pid" # a crashed app has no process left
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pr-blood-simulator
+          path: shots
+          retention-days: 7
