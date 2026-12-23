@@ -68,7 +68,8 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: apps/react-native/package-lock.json
-      - run: npm ci
+      # --force: the GTK packages of the Linux app declare themselves Linux only.
+      - run: npm ci --force
         working-directory: apps/react-native
       - run: npx expo prebuild --platform ios --no-install
         working-directory: apps/react-native
