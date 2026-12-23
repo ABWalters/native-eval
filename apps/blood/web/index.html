@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Review · Blood</title>
+<style>
+  @font-face { font-family:Inter; font-weight:400; src:url(fonts/Inter_400Regular.ttf) }
+  @font-face { font-family:Inter; font-weight:500; src:url(fonts/Inter_500Medium.ttf) }
+  @font-face { font-family:Inter; font-weight:600; src:url(fonts/Inter_600SemiBold.ttf) }
+  @font-face { font-family:Inter; font-weight:700; src:url(fonts/Inter_700Bold.ttf) }
+  @font-face { font-family:'JetBrains Mono'; font-weight:400; src:url(fonts/JetBrainsMono_400Regular.ttf) }
+  html, body { margin:0; height:100%; background:#fff }
+  #surface { position:relative; width:100vw; max-width:390px; height:100dvh; margin:0 auto; overflow:hidden; touch-action:none }
+  canvas, #access, #access button { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+  #access input { position:absolute; top:0; left:0; pointer-events:auto; background:transparent; border:0; padding:0 10px; font:15px Inter; color:#111 }
+  #error { position:fixed; bottom:0; margin:8px; color:#a35a5a }
+  #copied { display:none }
+</style>
+<div id="surface" data-capture-scroll="true" data-height="auto" role="group" aria-label="Pocket Review">
+  <canvas id="back" aria-hidden="true"></canvas>
+  <canvas id="labels" aria-hidden="true"></canvas>
+  <div id="access"></div>
+</div>
+<p id="error" role="alert" hidden></p>
+<pre id="copied" data-testid="copied-text"></pre>
+<script type="module" src="app.js"></script>
+</html>

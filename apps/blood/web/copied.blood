@@ -1,0 +1,24 @@
+// Copy on the web: the Wasm module has no imports, so the page reads the text and writes the
+// clipboard itself. Added to the workspace beside the exports generated from `ui-preview`.
+namespace pocket
+
+/// Bytes of the last Copy text. Writes it only when `out` can hold all of it, so call with an
+/// empty buffer first: nothing is ever cut short.
+@export("read_copied")
+pub fn read_copied(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<Web>(handle) else { return 0u32 }
+    defer { std.hot.box_put<Web>(handle, move s) }
+    let text = std.bytes.of_str(s.model.copied_text)
+    if text.len() <= out.len() {
+        for i in 0..text.len() { out[i] = text[i] }
+    }
+    text.len().to_u32()
+}
+
+/// How many times Copy has been pressed, so the page writes the clipboard once for each press.
+@export("copy_count")
+pub fn copy_count(handle: u64) -> u32 {
+    let .Some(s) = std.hot.try_box_take<Web>(handle) else { return 0u32 }
+    defer { std.hot.box_put<Web>(handle, move s) }
+    s.model.copies.to_u32()
+}

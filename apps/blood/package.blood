@@ -1,0 +1,13 @@
+// harness/stage-blood.sh copies this package into a workspace beside Blood's own `ui` packages:
+// as a fetched `.Blood` dependency, `ui` 0.0.19 does not build on Linux (see RESULTS.md).
+Package {
+    name: "pocket"
+    entry: "pocket.main"
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.web" }
+    ]
+    // The web exports in web.blood.
+    ffi: Ffi { symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*", "read_copied", "copy_count"] }
+    batches: [Batch { name: "pocket", include: ["pkg/pocket/*.blood"] }]
+}

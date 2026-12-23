@@ -1,0 +1,25 @@
+// Native entry. With no arguments it opens the window; `--dump` runs headless for the checklist.
+namespace pocket
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() > 0 && args[0] == "--dump" { return dump(args) }
+    provide { ui.WindowHost } { window() }
+}
+
+priv fn window() -> u8 needs { ui.WindowHost } {
+    let sh = ui.Window.open(390.0, 844.0, "Pocket Review", ui.tokens.Theme.Light, ui.SurfaceMode.Standard {})
+    if !sh.is_open() { return 2u8 }
+    defer sh.close()
+    let host = sh.host_handle()
+    let scene = ui.Scene.new<Msg>(390.0, 844.0)
+    // `ui.run` owns its window, so the app runs the loop itself to reach the clipboard.
+    let state = State.new(false)
+    sh.run_with(mut scene, mut state, 16u64, draw, { mut s, move msg, move cmds =>
+        let copying = msg is .Copy
+        let out = on(mut s, move msg, move cmds)
+        if copying { let _ = ui.engine.host_clipboard_write(host, s.copied_text) }
+        move out
+    })
+    0u8
+}

@@ -1,0 +1,104 @@
+{
+ "a": {
+  "byType": {
+   "js": {
+    "raw": 2876238,
+    "gzip9": 388066,
+    "brotli11": 298941,
+    "files": 1
+   },
+   "font": {
+    "raw": 1602828,
+    "gzip9": 787491,
+    "brotli11": 616086,
+    "files": 6
+   },
+   "image": {
+    "raw": 14510,
+    "gzip9": 1801,
+    "brotli11": 1549,
+    "files": 1
+   },
+   "html": {
+    "raw": 1200,
+    "gzip9": 632,
+    "brotli11": 460,
+    "files": 1
+   },
+   "other": {
+    "raw": 49,
+    "gzip9": 69,
+    "brotli11": 53,
+    "files": 1
+   }
+  },
+  "total": {
+   "raw": 4494825,
+   "gzip9": 1178059,
+   "brotli11": 917089,
+   "files": 10
+  }
+ },
+ "b": {
+  "byType": {
+   "html": {
+    "raw": 95710,
+    "gzip9": 19404,
+    "brotli11": 15848,
+    "files": 2
+   },
+   "js": {
+    "raw": 28781,
+    "gzip9": 9469,
+    "brotli11": 8296,
+    "files": 2
+   }
+  },
+  "total": {
+   "raw": 124491,
+   "gzip9": 28873,
+   "brotli11": 24144,
+   "files": 4
+  }
+ },
+ "c": {
+  "byType": {
+   "other": {
+    "raw": 15747,
+    "gzip9": 3426,
+    "brotli11": 3052,
+    "files": 4
+   },
+   "font": {
+    "raw": 888696,
+    "gzip9": 447198,
+    "brotli11": 351995,
+    "files": 3
+   },
+   "js": {
+    "raw": 674686,
+    "gzip9": 153154,
+    "brotli11": 127840,
+    "files": 16
+   },
+   "wasm": {
+    "raw": 19831092,
+    "gzip9": 7489033,
+    "brotli11": 5228990,
+    "files": 2
+   },
+   "html": {
+    "raw": 920,
+    "gzip9": 602,
+    "brotli11": 426,
+    "files": 1
+   }
+  },
+  "total": {
+   "raw": 21411141,
+   "gzip9": 8093413,
+   "brotli11": 5712303,
+   "files": 26
+  }
+ }
+}

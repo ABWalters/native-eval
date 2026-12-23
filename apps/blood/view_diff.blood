@@ -1,0 +1,112 @@
+// The diff body: line rows, the note cards under them and the inline composer.
+namespace pocket
+
+/// Code columns that fit beside the gutter at 390 px, and the 12.5 px monospace advance.
+const COLS: u64 = 38
+const ADVANCE: f32 = 7.5
+const LINE_H: f32 = 19.4
+
+/// The diff row a note is shown under: its last line.
+priv fn note_row(rows: Vec<Row>, n: Note) -> u64 {
+    for i in 0..rows.len() {
+        if rows[i].side == n.side && rows[i].number == n.end { return i }
+    }
+    rows.len() - 1
+}
+
+pub fn diff_body(s: State, mut v: ui.View<Msg>) {
+    let p = s.pulls[s.current]
+    let order = note_order(p)
+    v.col("diff", ui.Box {}) { mut v =>
+        for i in 0..s.rows.len() {
+            line_row(s, mut v, i)
+            for at in 0..order.len() {
+                let n = order[at]
+                if note_row(s.rows, p.notes[n]) == i { note_card(mut v, at, p.notes[n]) }
+            }
+            if s.composing && s.sel is .Some(sel) && sel.hi() == i { composer(s, mut v, sel) }
+        }
+    }
+}
+
+priv fn line_row(s: State, mut v: ui.View<Msg>, i: u64) {
+    let selected = if s.sel is .Some(sel) { i >= sel.lo() && i <= sel.hi() } else { false }
+    let kind = s.rows[i].kind
+    let bg = if selected { SEL_BG } else { match kind { .Added => ADD_BG, .Removed => DEL_BG, .Context => BG } }
+    let edge = if selected { ACCENT } else { match kind { .Added => ADD_FG, .Removed => DEL_FG, .Context => BG } }
+    let num = if selected { ACCENT } else { match kind { .Added => ADD_FG, .Removed => DEL_FG, .Context => FAINT } }
+    let lines = wrap_spans(s.rows[i].code, if kind == .Removed { MUTED } else { FG }, COLS)
+    let h = lines.len().to_f32() * LINE_H
+    let st = fill(mut v, bg, 0.0)
+    v.row_at("line", i, ui.Box { h: .Fixed { pt: h }, style: st }) { mut v =>
+        rule(mut v, "edge", .Fixed { pt: 3.0 }, .Fill, edge)
+        v.col("number", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fill, align: .End, pad: ui.Insets { right: 17.0 } }) { mut v =>
+            v.on_click(.TapLine(i))
+            tid(mut v, s.rows[i].test_id())
+            v.row("n", ui.Box { w: .Hug, h: .Fixed { pt: LINE_H }, align: .Center }) { mut v =>
+                label(mut v, "t", "${s.rows[i].number}", 12.5, ui.FACE_MONO, num)
+            }
+        }
+        v.col("code", ui.Box {}) { mut v =>
+            for l in 0..lines.len() {
+                v.row_ix(l, ui.Box { h: .Fixed { pt: LINE_H }, align: .Center }) { mut v =>
+                    for k in 0..lines[l].len() {
+                        let w = lines[l][k].text.len().to_f32() * ADVANCE
+                        v.col_ix(k, ui.Box { w: .Fixed { pt: w } }) { mut v =>
+                            label(mut v, "t", lines[l][k].text, 12.5, ui.FACE_MONO, lines[l][k].ink)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn note_card(mut v: ui.View<Msg>, at: u64, n: Note) {
+    v.col_at("note", at, ui.Box { pad: ui.Insets { left: 43.0, top: 8.0, right: 12.0, bottom: 8.0 } }) { mut v =>
+        let st = fill(mut v, SURFACE, 6.0)
+        v.col("card", ui.Box { gap: 6.0, pad: ui.Insets.all(12.0), style: st }) { mut v =>
+            tid(mut v, "note-$at")
+            v.row("head", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                let ask = n.kind == .Ask
+                icon(mut v, "i", if ask { .Help } else { .Pencil }, 13.0, FG2)
+                label(mut v, "kind", if ask { "Ask" } else { "Change" }, 13.0, ui.FACE_MEDIUM, FG2)
+                label(mut v, "span", span_label(n), 11.0, ui.FACE_MONO, FAINT)
+            }
+            para(mut v, "body", n.body, 15.0, ui.FACE_REGULAR, FG, 269.0)
+            label(mut v, "edit", "Edit", 12.0, ui.FACE_REGULAR, FG2)
+        }
+    }
+}
+
+priv fn composer(s: State, mut v: ui.View<Msg>, sel: Sel) {
+    let first = s.rows[sel.lo()].number
+    let last = s.rows[sel.hi()].number
+    let eyebrow = if sel.lo() == sel.hi() { "// NOTE ON LINE $first" } else { "// NOTE ON LINES $first–$last" }
+    let empty = s.draft.trim().is_empty()
+    v.col("composer-row", ui.Box { pad: ui.Insets { left: 43.0, top: 8.0, right: 12.0, bottom: 8.0 } }) { mut v =>
+        let st = fill(mut v, SURFACE, 6.0)
+        v.col("composer", ui.Box { gap: 10.0, pad: ui.Insets.all(12.0), style: st }) { mut v =>
+            tid(mut v, "composer")
+            label(mut v, "eyebrow", eyebrow, 11.0, ui.FACE_MONO, FAINT)
+            // Single line: `v.editor` needs an app-owned `SharedDocument` and routed edits.
+            let input = v.style(ui.Style { bg: .Some(rgb(BG)), border_w: 1.0, border: .Some(rgb(LINE)), radius: 6.0, color: .Some(rgb(FG)), caret_ink: .Some(rgb(FG)) })
+            v.field("input", "Note text", s.draft, ui.FieldSpec { h: .Fixed { pt: 44.0 }, style: input }) { move text => .Typed(move text) }
+            tid(mut v, "composer-input")
+            kind_toggle(s, mut v, "composer-kind")
+            v.row("actions", ui.Box { gap: 8.0, align: .Center, justify: .End }) { mut v =>
+                v.row("cancel", ui.Box { w: .Fixed { pt: 72.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
+                    v.on_click(.Cancel)
+                    tid(mut v, "composer-cancel")
+                    label(mut v, "t", "Cancel", 13.0, ui.FACE_MEDIUM, FG2)
+                }
+                let add = fill(mut v, if empty { FAINT } else { BTN }, 6.0)
+                v.row("add", ui.Box { w: .Fixed { pt: 64.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: add }) { mut v =>
+                    v.on_click(.Add)
+                    tid(mut v, "composer-add")
+                    label(mut v, "t", "Add", 13.0, ui.FACE_MEDIUM, BTN_TEXT)
+                }
+            }
+        }
+    }
+}

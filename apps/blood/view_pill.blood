@@ -1,0 +1,98 @@
+// The floating bottom pill (SPEC section 4) and the Change | Ask toggle.
+namespace pocket
+
+pub fn kind_toggle(s: State, mut v: ui.View<Msg>, prefix: str) {
+    let track = fill(mut v, TRACK, 16.0)
+    v.row("kinds", ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center, pad: ui.Insets.xy(3.0, 0.0), style: track }) { mut v =>
+        kind_button(s, mut v, "$prefix-change", .Change, "Change", .Pencil)
+        kind_button(s, mut v, "$prefix-ask", .Ask, "Ask", .Help)
+    }
+}
+
+priv fn kind_button(s: State, mut v: ui.View<Msg>, id: str, kind: Kind, text: str, g: Glyph) {
+    let active = s.kind == kind
+    let st = if active { fill(mut v, BTN_TEXT, 14.0) } else { ui.StyleId.none() }
+    let w: f32 = if kind == .Ask { 54.0 } else { 76.0 }
+    v.row(id, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 30.0 }, gap: 4.0, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.on_click(.SetKind(kind))
+        tid(mut v, id)
+        icon(mut v, "i", g, 12.0, FG2)
+        label(mut v, "t", text, 13.0, ui.FACE_MEDIUM, if active { FG } else { MUTED })
+    }
+}
+
+priv fn black_button(mut v: ui.View<Msg>, id: str, text: str, w: f32, msg: Msg) {
+    let st = fill(mut v, BTN, 22.0)
+    v.row(id, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.on_click(msg.clone())
+        tid(mut v, id)
+        label(mut v, "t", text, 13.0, ui.FACE_MEDIUM, BTN_TEXT)
+    }
+}
+
+priv fn small_icon(mut v: ui.View<Msg>, key: str, g: Glyph) {
+    v.row(key, ui.Box { w: .Fixed { pt: 30.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
+        icon(mut v, "i", g, 16.0, FG2)
+    }
+}
+
+pub fn pill(s: State, mut v: ui.View<Msg>) {
+    v.col("float", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: 16.0 } }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(rgb(BG)), radius: 26.0, border_w: 1.0, border: .Some(rgb(LINE))
+            shadow_blur: 28.0, shadow_dy: 8.0, shadow_alpha: 0.12, overlay: true, blocks_input: false
+        })
+        v.row("pill", ui.Box { w: .Hug, h: .Fixed { pt: 52.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(4.0, 0.0), style: st }) { mut v =>
+            tid(mut v, "pill")
+            if s.sel is .Some(sel) {
+                selected_state(s, mut v, sel)
+            } else {
+                reading_state(s, mut v)
+            }
+        }
+    }
+}
+
+priv fn selected_state(s: State, mut v: ui.View<Msg>, sel: Sel) {
+    v.row("clear", ui.Box { w: .Fixed { pt: 44.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
+        v.on_click(.Clear)
+        tid(mut v, "pill-clear")
+        icon(mut v, "i", .Close, 16.0, FG2)
+    }
+    let first = s.rows[sel.lo()].number
+    let last = s.rows[sel.hi()].number
+    let span = if sel.lo() == sel.hi() { "$first" } else { "$first–$last" }
+    v.row("selection", ui.Box { w: .Fixed { pt: 40.0 }, justify: .Center }) { mut v =>
+        label(mut v, "t", span, 11.0, ui.FACE_MONO, FG)
+        tid(mut v, "selection-label")
+    }
+    kind_toggle(s, mut v, "pill-kind")
+    black_button(mut v, "pill-note", "+ Note", 72.0, .Compose)
+}
+
+priv fn reading_state(s: State, mut v: ui.View<Msg>) {
+    let p = s.pulls[s.current]
+    let viewed: u64 = 0
+    for seen in p.viewed { if seen { viewed += 1 } }
+    v.row("files", ui.Box { w: .Fixed { pt: 80.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
+        tid(mut v, "pill-files")
+        label(mut v, "t", "Files $viewed/${p.files.len()}", 11.0, ui.FACE_MONO, FG)
+    }
+    small_icon(mut v, "filter", .Filter)
+    small_icon(mut v, "up", .Up)
+    small_icon(mut v, "down", .Down)
+    v.row("count", ui.Box { w: .Fixed { pt: 36.0 }, gap: 3.0, align: .Center, justify: .Center }) { mut v =>
+        icon(mut v, "i", .Note, 14.0, FG2)
+        label(mut v, "t", "${p.notes.len()}", 11.0, ui.FACE_MONO, FG)
+        tid(mut v, "pill-notes-count")
+    }
+    if p.notes.is_empty() {
+        let st = fill(mut v, TRACK, 22.0)
+        v.row("note", ui.Box { w: .Fixed { pt: 72.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+            tid(mut v, "pill-note")
+            label(mut v, "t", "Note", 13.0, ui.FACE_MEDIUM, MUTED)
+        }
+    } else {
+        black_button(mut v, "pill-copy", if s.copied { "Copied" } else { "Copy" }, 80.0, .Copy)
+    }
+}

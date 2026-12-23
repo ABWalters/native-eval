@@ -1,0 +1,166 @@
+{
+  "_comment": "Made-up PRs shared by all three apps, newest first: keep this order. A patch is a one-hunk unified diff; a file with patch null shows a placeholder body '… N lines' (N = additions + deletions).",
+  "pulls": [
+    {
+      "repo": "acme/widgets",
+      "number": 12,
+      "title": "Retry webhook deliveries with exponential backoff",
+      "author": "octo-dev",
+      "age": "1d ago",
+      "ageDays": 1,
+      "headSha": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+      "headRef": "feat/webhook-retries",
+      "baseRef": "main",
+      "artifacts": 5,
+      "files": [
+        {
+          "path": "src/retry.ts",
+          "additions": 12,
+          "deletions": 3,
+          "patch": "@@ -1,12 +1,22 @@\n import { setTimeout as sleep } from \"node:timers/promises\";\n \n+// Exponential backoff with full jitter, capped at one minute.\n export function nextDelay(attempt: number): number {\n-  return 1000 * 2 ** attempt;\n+  const base = 1000 * 2 ** attempt;\n+  const jitter = Math.random() * 250;\n+  return Math.min(base + jitter, 60_000);\n }\n \n+export const maxAttempts = 6;\n+\n export async function deliver(url: string, body: string) {\n-  const res = await fetch(url, { method: \"POST\", body });\n-  if (!res.ok) throw new Error(\"delivery failed\");\n+  for (let attempt = 0; attempt < maxAttempts; attempt++) {\n+    const res = await fetch(url, { method: \"POST\", body }).catch(() => null);\n+    if (res?.ok) return;\n+    if (res && res.status < 500) throw new Error(\"rejected\");\n+    await sleep(nextDelay(attempt));\n+  }\n+  throw new Error(\"gave up after retries\");\n }\n \n export function describe(attempt: number): string {"
+        },
+        {
+          "path": "src/retry.test.ts",
+          "additions": 6,
+          "deletions": 0,
+          "patch": null
+        },
+        {
+          "path": "docs/retries.md",
+          "additions": 4,
+          "deletions": 0,
+          "patch": null
+        }
+      ],
+      "notes": [
+        {
+          "id": "n1",
+          "path": "src/retry.ts",
+          "side": "additions",
+          "start": 6,
+          "end": 6,
+          "kind": "change",
+          "quoted": "  const jitter = Math.random() * 250;",
+          "body": "Cap the jitter at maxDelayMs so a late attempt cannot exceed it."
+        }
+      ]
+    },
+    {
+      "repo": "acme/tools",
+      "number": 7,
+      "title": "Bump the CLI parser to a new major version",
+      "author": "sam-maintainer",
+      "age": "3d ago",
+      "ageDays": 3,
+      "headSha": "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432",
+      "headRef": "chore/parser-major",
+      "baseRef": "main",
+      "artifacts": 0,
+      "files": [
+        {
+          "path": "package.json",
+          "additions": 1,
+          "deletions": 1,
+          "patch": "@@ -4,3 +4,3 @@\n   \"dependencies\": {\n-    \"parser\": \"^2.4.0\"\n+    \"parser\": \"^3.0.0\"\n   }"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "repo": "acme/dashboard",
+      "number": 31,
+      "title": "Add keyboard shortcuts for the review queue and list them in the help panel",
+      "author": "maya-k",
+      "age": "4d ago",
+      "ageDays": 4,
+      "headSha": "4b1d9e07a34b1d9e07a34b1d9e07a34b1d9e07a3",
+      "headRef": "feat/queue-shortcuts",
+      "baseRef": "main",
+      "artifacts": 0,
+      "files": [
+        {
+          "path": "src/shortcuts.ts",
+          "additions": 48,
+          "deletions": 2,
+          "patch": null
+        },
+        {
+          "path": "docs/help.md",
+          "additions": 12,
+          "deletions": 0,
+          "patch": null
+        }
+      ],
+      "notes": []
+    },
+    {
+      "repo": "acme/api",
+      "number": 108,
+      "title": "Reject oversized request bodies before the server tries to parse them",
+      "author": "li-chen",
+      "age": "5d ago",
+      "ageDays": 5,
+      "headSha": "c27f5a81b9c27f5a81b9c27f5a81b9c27f5a81b9",
+      "headRef": "fix/body-limit",
+      "baseRef": "main",
+      "artifacts": 0,
+      "files": [
+        {
+          "path": "src/server/limits.ts",
+          "additions": 19,
+          "deletions": 4,
+          "patch": null
+        },
+        {
+          "path": "src/server/limits.test.ts",
+          "additions": 31,
+          "deletions": 0,
+          "patch": null
+        }
+      ],
+      "notes": []
+    },
+    {
+      "repo": "acme/widgets",
+      "number": 9,
+      "title": "Move the retry policy into configuration and validate it at startup",
+      "author": "octo-dev",
+      "age": "6d ago",
+      "ageDays": 6,
+      "headSha": "e84a2d7b9fe84a2d7b9fe84a2d7b9fe84a2d7b9f",
+      "headRef": "refactor/retry-config",
+      "baseRef": "main",
+      "artifacts": 0,
+      "files": [
+        {
+          "path": "src/config.ts",
+          "additions": 27,
+          "deletions": 9,
+          "patch": null
+        }
+      ],
+      "notes": []
+    },
+    {
+      "repo": "acme/infra",
+      "number": 54,
+      "title": "Cache dependency installs in CI so the build finishes in half the time",
+      "author": "devon-ops",
+      "age": "8d ago",
+      "ageDays": 8,
+      "headSha": "07ad3c6e5207ad3c6e5207ad3c6e5207ad3c6e52",
+      "headRef": "ci/cache-installs",
+      "baseRef": "main",
+      "artifacts": 0,
+      "files": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "additions": 14,
+          "deletions": 3,
+          "patch": null
+        }
+      ],
+      "notes": []
+    }
+  ]
+}

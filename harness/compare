@@ -1,0 +1,98 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pillow", "numpy"]
+# ///
+"""Compare a candidate screenshot with a reference PNG at 390x844.
+
+  harness/compare CANDIDATE.png REFERENCE.png [--out DIR] [--name NAME]
+      [--crop-top PX] [--preset idle|scrolled] [--bands name:y0-y1,...]
+
+Writes DIR/NAME.side-by-side.png (candidate | reference | diff heat-map), prints JSON with
+SSIM and mean absolute difference (0..1, lower MAD is better; higher SSIM is better), overall
+and per band. The reference images are references of intent: native text never matches pixel for
+pixel, so read the scores as a trend over rounds, and look at the side-by-side image.
+
+A candidate of any size is cropped (--crop-top removes a status bar) and resized to 390x844.
+Presets (y ranges in the 390x844 frame):
+  idle     top:0-44  header:315-360  diff:360-775  pill:775-844   (frames 01, 02, 03, 06)
+  scrolled body:0-775  pill:775-844                               (frames 04, 05)
+"""
+import argparse, json, os, sys
+import numpy as np
+from PIL import Image, ImageDraw
+
+W, H = 390, 844
+PRESETS = {
+    "idle": "top:0-44,header:315-360,diff:360-775,pill:775-844",
+    "scrolled": "body:0-775,pill:775-844",
+}
+
+
+def load(path, crop_top=0):
+    im = Image.open(path).convert("RGB")
+    if crop_top:
+        im = im.crop((0, crop_top, im.width, im.height))
+    return im.resize((W, H), Image.LANCZOS)
+
+
+def box(a, k):
+    """Mean over k x k windows (valid), via a summed-area table."""
+    s = np.pad(a, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    return (s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k]) / (k * k)
+
+
+def ssim(a, b, k=7):
+    a, b = a.astype(np.float64), b.astype(np.float64)
+    c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
+    ma, mb = box(a, k), box(b, k)
+    va, vb, cov = box(a * a, k) - ma**2, box(b * b, k) - mb**2, box(a * b, k) - ma * mb
+    m = ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma**2 + mb**2 + c1) * (va + vb + c2))
+    return float(m.mean())
+
+
+def scores(a_img, b_img, y0=0, y1=H):
+    a = np.asarray(a_img, dtype=np.float64)[y0:y1]
+    b = np.asarray(b_img, dtype=np.float64)[y0:y1]
+    ga, gb = a.mean(2), b.mean(2)
+    return {"ssim": round(ssim(ga, gb), 4), "mad": round(float(np.abs(a - b).mean() / 255), 4)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("candidate")
+    ap.add_argument("reference")
+    ap.add_argument("--out", default="out")
+    ap.add_argument("--name", default=None)
+    ap.add_argument("--crop-top", type=int, default=0)
+    ap.add_argument("--preset", choices=PRESETS, default="idle")
+    ap.add_argument("--bands", default=None)
+    args = ap.parse_args()
+    name = args.name or os.path.splitext(os.path.basename(args.candidate))[0]
+    cand, ref = load(args.candidate, args.crop_top), load(args.reference)
+    bands = {}
+    for part in (args.bands or PRESETS[args.preset]).split(","):
+        n, r = part.split(":")
+        y0, y1 = (int(v) for v in r.split("-"))
+        bands[n] = scores(cand, ref, y0, y1)
+    diff = np.abs(np.asarray(cand, dtype=np.int16) - np.asarray(ref, dtype=np.int16)).mean(2)
+    heat = np.zeros((H, W, 3), dtype=np.uint8)
+    d = np.clip(diff / 128.0, 0, 1)
+    heat[..., 0] = (255 * d).astype(np.uint8)
+    heat[..., 1] = (255 * np.clip(d * 2 - 1, 0, 1)).astype(np.uint8)
+    heat[..., 2] = (40 * (1 - d)).astype(np.uint8)
+    gap = 10
+    sheet = Image.new("RGB", (W * 3 + gap * 2, H + 18), (128, 128, 128))
+    for i, (im, label) in enumerate([(cand, "candidate"), (ref, "reference"), (Image.fromarray(heat), "diff")]):
+        sheet.paste(im, (i * (W + gap), 18))
+        ImageDraw.Draw(sheet).text((i * (W + gap) + 4, 3), label, fill=(255, 255, 255))
+    os.makedirs(args.out, exist_ok=True)
+    side = os.path.join(args.out, f"{name}.side-by-side.png")
+    sheet.save(side)
+    result = {"name": name, "reference": os.path.basename(args.reference), "overall": scores(cand, ref),
+              "bands": bands, "side_by_side": side}
+    json.dump(result, sys.stdout, indent=2)
+    print()
+
+
+main()

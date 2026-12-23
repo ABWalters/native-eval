@@ -1,0 +1,16 @@
+# stack: react-native | exact | rune | blood    target: web | linux    (iOS is not set up yet)
+
+default:
+    @just --list
+
+# Build the app and open it: a dev server on web, a window on Linux.
+run stack target:
+    harness/stack.sh run {{stack}} {{target}}
+
+# The targeted checks for one cell.
+test stack target:
+    harness/stack.sh test {{stack}} {{target}}
+
+# Screenshot the inbox and PR #12's diff into harness/shots/.
+shot stack target:
+    harness/stack.sh shot {{stack}} {{target}}

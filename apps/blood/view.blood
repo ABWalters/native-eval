@@ -1,0 +1,179 @@
+// The root view and the PR screen: top row, title block, file cards and the floating pill.
+namespace pocket
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let root = fill(mut v, BG, 0.0)
+    v.col("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        if s.screen == .Inbox {
+            inbox_page(s, mut v)
+        } else {
+            diff_screen(s, mut v)
+        }
+        // The last Copy text, for tests and screen readers: present but not visible.
+        let hidden = v.style(ui.Style { opacity: 0.0, clip_children: true })
+        v.col("copied", ui.Box { h: .Fixed { pt: 0.0 }, style: hidden }) { mut v =>
+            v.label(s.copied_text)
+            tid(mut v, "copied-text")
+        }
+    }
+}
+
+priv fn diff_screen(s: State, mut v: ui.View<Msg>) {
+    top_row(s, mut v)
+    v.stack("body", ui.Box { h: .Fill }) { mut v =>
+        if s.tab == .Changes {
+            v.scroll("page", ui.Box { h: .Fill, gap: 20.0, pad: ui.Insets { left: 20.0, top: 12.0, right: 20.0, bottom: 104.0 } }) { mut v =>
+                title_block(s, mut v)
+                v.col("cards", ui.Box { gap: 12.0 }) { mut v =>
+                    for i in 0..s.pulls[s.current].files.len() { file_card(s, mut v, i) }
+                }
+            }
+            pill(s, mut v)
+        } else {
+            let word = match s.tab { .Overview => "Overview", .Artifacts => "Artifacts", .Notes => "Notes", .Changes => "" }
+            v.col("placeholder", ui.Box { pad: ui.Insets.all(20.0) }) { mut v =>
+                label(mut v, "word", word, 13.0, ui.FACE_MEDIUM, MUTED)
+            }
+        }
+    }
+}
+
+priv fn icon_button(mut v: ui.View<Msg>, key: str, g: Glyph, msg: Msg) {
+    v.col(key, ui.Box { w: .Fixed { pt: 44.0 }, h: .Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
+        v.on_click(msg.clone())
+        tid(mut v, key)
+        icon(mut v, "i", g, 18.0, FG2)
+    }
+}
+
+priv fn top_row(s: State, mut v: ui.View<Msg>) {
+    let bg = fill(mut v, SURFACE, 0.0)
+    v.row("top", ui.Box { h: .Fixed { pt: 52.0 }, gap: 6.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: bg }) { mut v =>
+        icon_button(mut v, "back", .Back, .Back)
+        let p = s.pulls[s.current]
+        let track = fill(mut v, TRACK, 18.0)
+        v.row("tabs", ui.Box { h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center, pad: ui.Insets.xy(3.0, 0.0), style: track }) { mut v =>
+            tab(s, mut v, "tab-overview", .Overview, .Doc, "Overview", "")
+            tab(s, mut v, "tab-changes", .Changes, .Layers, "Changes", "${p.files.len()}")
+            tab(s, mut v, "tab-artifacts", .Artifacts, .Layers, "Artifacts", "${p.artifacts}")
+            tab(s, mut v, "tab-notes", .Notes, .Note, "Notes", "${p.notes.len()}")
+        }
+        icon_button(mut v, "settings", .Settings, .Nothing)
+    }
+}
+
+priv fn tab(s: State, mut v: ui.View<Msg>, key: str, t: Tab, g: Glyph, word: str, count: str) {
+    let active = s.tab == t
+    let st = if active {
+        v.style(ui.Style { bg: .Some(rgb(BTN_TEXT)), radius: 15.0, shadow_blur: 2.0, shadow_dy: 1.0, shadow_alpha: 0.08 })
+    } else {
+        v.style(ui.Style { radius: 15.0 })
+    }
+    // Inactive tabs hug an icon and a count; the active one takes the rest of the track.
+    let w: ui.Sizing = if active { .Fill } else { .Fixed { pt: if count.is_empty() { 30.0 } else { 40.0 } } }
+    v.row(key, ui.Box { w, h: .Fixed { pt: 30.0 }, gap: 5.0, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.on_click(.SetTab(t))
+        tid(mut v, key)
+        icon(mut v, "i", g, 14.0, FG2)
+        if active { label(mut v, "w", word, 13.0, ui.FACE_MEDIUM, FG) }
+        if !count.is_empty() { label(mut v, "n", count, 11.0, ui.FACE_MONO, if active { FG } else { MUTED }) }
+    }
+}
+
+priv fn viewed_count(p: Pull) -> u64 {
+    let n: u64 = 0
+    for seen in p.viewed { if seen { n += 1 } }
+    n
+}
+
+priv fn title_block(s: State, mut v: ui.View<Msg>) {
+    let p = s.pulls[s.current]
+    v.col("title", ui.Box { gap: 8.0 }) { mut v =>
+        label(mut v, "eyebrow", "// #${p.number} · ${p.author} · ${p.age}", 11.0, ui.FACE_MONO, FAINT)
+        para(mut v, "title", p.title, 31.0, ui.FACE_BOLD, FG, 350.0)
+        label(mut v, "branch", "${p.head_ref} → ${p.base_ref}", 11.0, ui.FACE_MONO, FG2)
+        label(mut v, "progress", "${viewed_count(p)} of ${p.files.len()} viewed · head ${short_sha(p.head_sha)}", 11.0, ui.FACE_MONO, MUTED)
+        v.col("buttons", ui.Box { gap: 8.0 }) { mut v =>
+            v.row("one", ui.Box { gap: 8.0 }) { mut v =>
+                outline_button(mut v, "collapse", "Collapse all", 108.0)
+                outline_button(mut v, "expand", "Expand all", 102.0)
+            }
+            outline_button(mut v, "collapse-viewed", "Collapse viewed", 130.0)
+        }
+    }
+}
+
+priv fn outline_button(mut v: ui.View<Msg>, key: str, text: str, w: f32) {
+    let st = boxed(mut v, BG, LINE, 6.0)
+    v.row(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+        label(mut v, "t", text, 13.0, ui.FACE_MEDIUM, FG)
+    }
+}
+
+priv fn file_card(s: State, mut v: ui.View<Msg>, i: u64) {
+    let p = s.pulls[s.current]
+    let st = boxed(mut v, BG, LINE, 6.0)
+    v.col_ix(i, ui.Box { style: st, pad: ui.Insets.all(1.0) }) { mut v =>
+        file_header(s, mut v, i)
+        if !p.collapsed[i] {
+            if i == 0 && !s.rows.is_empty() {
+                diff_body(s, mut v)
+            } else {
+                v.col("body", ui.Box { pad: ui.Insets.all(12.0) }) { mut v =>
+                    label(mut v, "t", "… ${p.files[i].additions + p.files[i].deletions} lines", 12.0, ui.FACE_MONO, FAINT)
+                }
+            }
+        }
+    }
+}
+
+priv fn file_header(s: State, mut v: ui.View<Msg>, i: u64) {
+    let p = s.pulls[s.current]
+    let path = p.files[i].path.clone()
+    let parts = path.split("/")
+    let name = parts[parts.len() - 1].clone()
+    let folder = if parts.len() > 1 { path[0..path.len() - name.len() - 1].clone() } else { "" }
+    let notes: u64 = 0
+    for n in p.notes { if n.path == p.files[i].path { notes += 1 } }
+    let bg = fill(mut v, SURFACE, 0.0)
+    v.row("header", ui.Box { h: .Fixed { pt: 40.0 }, align: .Center, style: bg }) { mut v =>
+        tid(mut v, "file-$i-header")
+        v.row("toggle", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { left: 8.0 } }) { mut v =>
+            v.on_click(.Collapse(i))
+            tid(mut v, "file-$i-collapse-toggle")
+            icon(mut v, "chevron", if p.collapsed[i] { .ChevronRight } else { .ChevronDown }, 13.0, FAINT)
+            icon(mut v, "file", .File, 14.0, FAINT)
+            v.col("name", ui.Box {}) { mut v =>
+                label(mut v, "n", name, 13.0, ui.FACE_MEDIUM, if p.viewed[i] { MUTED } else { FG })
+                if !folder.is_empty() { label(mut v, "f", folder, 12.0, ui.FACE_REGULAR, FAINT) }
+            }
+        }
+        v.row("counts", ui.Box { w: .Hug, gap: 6.0, pad: ui.Insets { right: 8.0 } }) { mut v =>
+            label(mut v, "add", "+${p.files[i].additions}", 11.0, ui.FACE_MONO, ADD_FG)
+            label(mut v, "del", "−${p.files[i].deletions}", 11.0, ui.FACE_MONO, DEL_FG)
+        }
+        if notes > 0 {
+            v.row("notes", ui.Box { w: .Hug, gap: 2.0, align: .Center, pad: ui.Insets { right: 8.0 } }) { mut v =>
+                icon(mut v, "i", .Note, 15.0, FG2)
+                let badge = fill(mut v, FG, 7.0)
+                v.row("badge", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, align: .Center, justify: .Center, style: badge }) { mut v =>
+                    label(mut v, "n", "$notes", 9.0, ui.FACE_MONO, BTN_TEXT)
+                }
+            }
+        }
+        rule(mut v, "divider", .Fixed { pt: 1.0 }, .Fixed { pt: 24.0 }, LINE)
+        viewed_box(mut v, i, p.viewed[i])
+    }
+}
+
+priv fn viewed_box(mut v: ui.View<Msg>, i: u64, on: bool) {
+    v.row("viewed", ui.Box { w: .Fixed { pt: 84.0 }, h: .Fixed { pt: 40.0 }, gap: 7.0, align: .Center, justify: .Center }) { mut v =>
+        v.on_click(.Viewed(i))
+        tid(mut v, "file-$i-viewed")
+        let st = boxed(mut v, if on { FG } else { BG }, if on { FG } else { FAINT }, 4.0)
+        v.row("box", ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+            if on { icon(mut v, "c", .Check, 12.0, BTN_TEXT) }
+        }
+        label(mut v, "t", "Viewed", 12.0, ui.FACE_REGULAR, FG2)
+    }
+}

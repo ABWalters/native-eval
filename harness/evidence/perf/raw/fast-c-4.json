@@ -1,0 +1,83 @@
+{
+ "arm": "c",
+ "profile": "fast",
+ "idx": 4,
+ "wallMs": 9969,
+ "errors": [],
+ "net": {
+  "byType": {
+   "html": {
+    "enc": 656,
+    "raw": 920,
+    "n": 1
+   },
+   "js": {
+    "enc": 125131,
+    "raw": 649751,
+    "n": 13
+   },
+   "wasm": {
+    "enc": 5166719,
+    "raw": 19626534,
+    "n": 1
+   },
+   "font": {
+    "enc": 233764,
+    "raw": 590744,
+    "n": 2
+   }
+  },
+  "total": {
+   "enc": 5526270,
+   "raw": 20867949,
+   "n": 17
+  },
+  "requests": 17
+ },
+ "timing": {
+  "fcp": 44,
+  "lcp": {
+   "t": 44,
+   "size": 1241,
+   "el": "MAIN"
+  },
+  "dcl": 26.5,
+  "load": 26.700000047683716,
+  "firstLine": 432,
+  "ttfb": 0.800000011920929
+ },
+ "mem": {
+  "jsHeapUsed": 3060500,
+  "jsHeapTotal": 3751936,
+  "domNodesCounter": 205,
+  "listeners": 230
+ },
+ "dom": {
+  "nodes": 103
+ },
+ "longTasks": {
+  "count": 3,
+  "totalMs": 319,
+  "maxMs": 162
+ },
+ "interaction": {
+  "select": {
+   "ms": 87.90000003576279,
+   "eventTimingMax": 40
+  },
+  "composer": {
+   "ms": 104,
+   "eventTimingMax": 48
+  }
+ },
+ "scroll": {
+  "moved": true,
+  "frames": 195,
+  "medianMs": 16.699999999999818,
+  "p95Ms": 16.800000000000182,
+  "maxMs": 16.800000000000182,
+  "over16_7": 0,
+  "over50": 0,
+  "meanMs": 16.665641025641026
+ }
+}

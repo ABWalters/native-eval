@@ -1,0 +1,128 @@
+// App state, messages and the transitions they run.
+namespace pocket
+
+pub enum Msg {
+    Open(u64)
+    Back
+    SetTab(Tab)
+    TapLine(u64)
+    Clear
+    Compose
+    Cancel
+    Typed(str)
+    SetKind(Kind)
+    Add
+    Viewed(u64)
+    Collapse(u64)
+    Copy
+    Uncopy(u64)
+    Nothing
+}
+
+/// Selected rows: the anchor (first tap) and the focus (last tap), both included.
+@derive(Copy)
+pub struct Sel { anchor: u64, focus: u64 }
+
+pub fn Sel.lo(s: Sel) -> u64 { if s.anchor < s.focus { s.anchor } else { s.focus } }
+pub fn Sel.hi(s: Sel) -> u64 { if s.anchor < s.focus { s.focus } else { s.anchor } }
+
+pub struct State {
+    screen: Screen = Screen.Inbox
+    pulls: Vec<Pull>
+    current: u64 = 0
+    rows: Vec<Row> = []
+    tab: Tab = Tab.Changes
+    sel: Option<Sel> = Option.None
+    composing: bool = false
+    draft: str = ""
+    kind: Kind = Kind.Change
+    copied: bool = false
+    copies: u64 = 0
+    copied_text: str = ""
+}
+
+pub fn State.new(empty: bool) -> State {
+    State { pulls: if empty { [] } else { load_pulls() } }
+}
+
+priv fn State.clear_selection(mut s: State) {
+    s.sel = .None
+    s.composing = false
+}
+
+priv fn State.open(mut s: State, index: u64) {
+    s.current = index
+    s.screen = .Diff
+    s.tab = .Changes
+    s.copied = false
+    s.clear_selection()
+    let files = s.pulls[index].files.len()
+    s.rows = if files > 0 { parse_patch(s.pulls[index].files[0].patch) } else { [] }
+}
+
+/// A tap on a line number: select it, extend the range, or clear it when tapped inside.
+priv fn State.tap_line(mut s: State, at: u64) {
+    s.composing = false
+    if s.sel is .Some(sel) {
+        s.sel = if at >= sel.lo() && at <= sel.hi() { .None } else { .Some(Sel { anchor: sel.anchor, focus: at }) }
+    } else {
+        s.sel = .Some(Sel { anchor: at, focus: at })
+    }
+}
+
+priv fn State.add_note(mut s: State) {
+    let .Some(sel) = s.sel else { return }
+    let body = s.draft.trim().clone()
+    if body.is_empty() || !s.composing { return }
+    let all_removed = true
+    for i in sel.lo()..sel.hi() + 1 {
+        if s.rows[i].kind != .Removed { all_removed = false }
+    }
+    let side: Side = if all_removed { .Deletions } else { .Additions }
+    let start: u64 = 0
+    let end: u64 = 0
+    let quoted = ""
+    for i in sel.lo()..sel.hi() + 1 {
+        if i > sel.lo() { quoted.push("\n") }
+        quoted.push(s.rows[i].code)
+        if s.rows[i].side != side { continue }
+        if start == 0 { start = s.rows[i].number }
+        end = s.rows[i].number
+    }
+    let note = Note {
+        path: s.pulls[s.current].files[0].path.clone(), side, start, end, kind: s.kind, quoted: move quoted, body: move body
+    }
+    s.pulls[s.current].notes.push(move note)
+    s.draft = ""
+    s.clear_selection()
+}
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Open(i) => s.open(i)
+        .Back => { s.screen = .Inbox; s.clear_selection() }
+        .SetTab(t) => s.tab = t
+        .TapLine(i) => s.tap_line(i)
+        .Clear => s.clear_selection()
+        .Compose => if s.sel.is_some() { s.composing = true }
+        .Cancel => { s.draft = ""; s.clear_selection() }
+        .Typed(text) => s.draft = move text
+        .SetKind(k) => s.kind = k
+        .Add => s.add_note()
+        .Viewed(i) => {
+            let now = !s.pulls[s.current].viewed[i]
+            s.pulls[s.current].viewed[i] = now
+            s.pulls[s.current].collapsed[i] = now
+        }
+        .Collapse(i) => s.pulls[s.current].collapsed[i] = !s.pulls[s.current].collapsed[i]
+        .Copy => {
+            s.copied_text = build_feedback(s.pulls[s.current])
+            s.copied = true
+            s.copies += 1
+            cmds.after(std.time.millis(2000), .Uncopy(s.copies))
+        }
+        .Uncopy(n) => if n == s.copies { s.copied = false }
+        .Nothing => ()
+    }
+    move cmds
+}

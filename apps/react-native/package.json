@@ -1,0 +1,46 @@
+{
+  "name": "pocket-review",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@curiosity26/react-native-gtk4": "^0.88.2",
+    "@curiosity26/react-native-gtk4-svg": "^0.88.0",
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
+    "@expo/metro-runtime": "~58.0.19",
+    "expo": "~58.1.4",
+    "expo-clipboard": "~58.0.4",
+    "expo-font": "~58.0.12",
+    "expo-status-bar": "~58.0.6",
+    "lucide-react-native": "^1.94.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-svg": "15.16.0",
+    "react-native-web": "^0.21.4"
+  },
+  "devDependencies": {
+    "@react-native-community/cli": "^20.2.0",
+    "@react-native/metro-config": "^0.88.2",
+    "@types/node": "^26.6.12",
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "linux": "react-native run-linux"
+  },
+  "private": true,
+  "overrides": {
+    "@curiosity26/react-native-gtk4": {
+      "react-native": "$react-native"
+    },
+    "@curiosity26/react-native-gtk4-svg": {
+      "react-native": "$react-native"
+    }
+  }
+}

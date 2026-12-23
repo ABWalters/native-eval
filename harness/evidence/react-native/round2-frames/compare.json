@@ -1,0 +1,188 @@
+{
+  "inbox-populated": {
+    "name": "inbox-populated",
+    "reference": "inbox-populated.png",
+    "overall": {
+      "ssim": 0.7882,
+      "mad": 0.0444
+    },
+    "bands": {
+      "header": {
+        "ssim": 0.9774,
+        "mad": 0.0074
+      },
+      "rows": {
+        "ssim": 0.7486,
+        "mad": 0.0523
+      }
+    }
+  },
+  "inbox-scrolled": {
+    "name": "inbox-scrolled",
+    "reference": "inbox-scrolled.png",
+    "overall": {
+      "ssim": 0.7915,
+      "mad": 0.0402
+    },
+    "bands": {
+      "header": {
+        "ssim": 0.7123,
+        "mad": 0.0528
+      },
+      "rows": {
+        "ssim": 0.8077,
+        "mad": 0.0375
+      }
+    }
+  },
+  "inbox-empty": {
+    "name": "inbox-empty",
+    "reference": "inbox-empty.png",
+    "overall": {
+      "ssim": 0.9927,
+      "mad": 0.0018
+    },
+    "bands": {
+      "header": {
+        "ssim": 0.9574,
+        "mad": 0.0103
+      },
+      "rows": {
+        "ssim": 1,
+        "mad": 0
+      }
+    }
+  },
+  "01-idle": {
+    "name": "01-idle",
+    "reference": "01-idle.png",
+    "overall": {
+      "ssim": 1,
+      "mad": 0
+    },
+    "bands": {
+      "top": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "body": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "pill": {
+        "ssim": 1,
+        "mad": 0
+      }
+    }
+  },
+  "02-selected": {
+    "name": "02-selected",
+    "reference": "02-selected.png",
+    "overall": {
+      "ssim": 1,
+      "mad": 0
+    },
+    "bands": {
+      "top": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "body": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "pill": {
+        "ssim": 1,
+        "mad": 0
+      }
+    }
+  },
+  "03-range-selected": {
+    "name": "03-range-selected",
+    "reference": "03-range-selected.png",
+    "overall": {
+      "ssim": 1,
+      "mad": 0
+    },
+    "bands": {
+      "top": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "body": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "pill": {
+        "ssim": 1,
+        "mad": 0
+      }
+    }
+  },
+  "04-composer-open": {
+    "name": "04-composer-open",
+    "reference": "04-composer-open.png",
+    "overall": {
+      "ssim": 1,
+      "mad": 0
+    },
+    "bands": {
+      "top": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "body": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "pill": {
+        "ssim": 1,
+        "mad": 0
+      }
+    }
+  },
+  "05-note-added": {
+    "name": "05-note-added",
+    "reference": "05-note-added.png",
+    "overall": {
+      "ssim": 1,
+      "mad": 0
+    },
+    "bands": {
+      "top": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "body": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "pill": {
+        "ssim": 1,
+        "mad": 0
+      }
+    }
+  },
+  "06-collapsed": {
+    "name": "06-collapsed",
+    "reference": "06-collapsed.png",
+    "overall": {
+      "ssim": 1,
+      "mad": 0
+    },
+    "bands": {
+      "top": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "body": {
+        "ssim": 1,
+        "mad": 0
+      },
+      "pill": {
+        "ssim": 1,
+        "mad": 0
+      }
+    }
+  }
+}

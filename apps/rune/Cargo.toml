@@ -1,0 +1,16 @@
+[package]
+name = "pocket-review"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json = "1"
+rune = { git = "https://github.com/anomalyco/rune", rev = "42f91591853d36551efb92d6bf0f892e284a59c4" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+
+[workspace]

@@ -1,0 +1,105 @@
+// PR data types and the diff rows parsed from a one-hunk patch.
+namespace pocket
+
+@derive(Copy, Eq)
+pub enum Side { Additions, Deletions }
+
+@derive(Copy, Eq)
+pub enum Kind { Change, Ask }
+
+@derive(Copy, Eq)
+pub enum RowKind { Context, Added, Removed }
+
+@derive(Copy, Eq)
+pub enum Screen { Inbox, Diff }
+
+@derive(Copy, Eq)
+pub enum Tab { Overview, Changes, Artifacts, Notes }
+
+pub struct Note {
+    path: str
+    side: Side
+    start: u64
+    end: u64
+    kind: Kind
+    quoted: str
+    body: str
+}
+
+pub struct File {
+    path: str
+    additions: u64
+    deletions: u64
+    patch: str
+}
+
+pub struct Pull {
+    repo: str
+    number: u64
+    title: str
+    author: str
+    age: str
+    head_sha: str
+    head_ref: str
+    base_ref: str
+    artifacts: u64
+    files: Vec<File>
+    notes: Vec<Note>
+    viewed: Vec<bool>
+    collapsed: Vec<bool>
+}
+
+/// One line of the diff. `number` is the new-side number, or the old-side number when removed.
+pub struct Row {
+    kind: RowKind
+    side: Side
+    number: u64
+    code: str
+}
+
+pub fn Row.test_id(r: Row) -> str {
+    let side = if r.side == .Deletions { "deletions" } else { "additions" }
+    "ln-$side-${r.number}"
+}
+
+/// The number after `-` or `+` in a hunk range such as `-1,12`.
+priv fn range_start(range: str) -> u64 {
+    let n: u64 = 0
+    for i in 1..range.len() {
+        let c = range.byte(i)
+        if c < '0' || c > '9' { break }
+        n = n * 10 + (c - '0').to_u64()
+    }
+    n
+}
+
+pub fn parse_patch(patch: str) -> Vec<Row> {
+    let rows: Vec<Row> = []
+    let old: u64 = 0
+    let new: u64 = 0
+    let in_hunk = false
+    for line in patch.lines() {
+        if line.starts_with("@@") {
+            let parts = line.split(" ")
+            old = range_start(parts[1].clone())
+            new = range_start(parts[2].clone())
+            in_hunk = true
+            continue
+        }
+        if !in_hunk || line.is_empty() { continue }
+        let mark = line.byte(0)
+        let code = line[1..line.len()].clone()
+        if mark == '-' {
+            rows.push(Row { kind: .Removed, side: .Deletions, number: old, code })
+            old += 1
+        } else if mark == '+' {
+            rows.push(Row { kind: .Added, side: .Additions, number: new, code })
+            new += 1
+        } else {
+            rows.push(Row { kind: .Context, side: .Additions, number: new, code })
+            old += 1
+            new += 1
+        }
+    }
+    rows
+}

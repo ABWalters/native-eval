@@ -1,0 +1,85 @@
+// The headless driver behind `harness/checklist.mjs blood`: replays `tap <id>` and
+// `type <id> <text>` steps on a windowless scene, then prints the text under every test ID.
+namespace pocket
+
+priv fn node_of(w: ui.Scene<Msg>, id: str) -> Option<u64> {
+    let want = "tid:$id"
+    let d = w.slab.v.decl
+    for m in d.marks {
+        let from = m.value_at.to_u64()
+        if d.bytes[from..from + m.value_len.to_u64()] == std.bytes.of_str(want) { return .Some(m.node.to_u64()) }
+    }
+    .None
+}
+
+/// Every test ID on screen, each with the text of its node and descendants, one per line.
+pub fn tree_text(w: ui.Scene<Msg>) -> str {
+    let d = w.slab.v.decl
+    let out = ""
+    for m in d.marks {
+        let from = m.value_at.to_u64()
+        let len = m.value_len.to_u64()
+        if len < 4 { continue }
+        let mark = std.text.from_utf8_slice(d.bytes[from..from + len]) catch { std.Malformed { .. } => continue }
+        if !mark.starts_with("tid:") { continue }
+        let node = m.node.to_u64()
+        out.push(mark[4..mark.len()].clone())
+        out.push("\t")
+        for i in node..d.end[node].to_u64() {
+            let at = d.text_at[i].to_u64()
+            let text = std.text.from_utf8_slice(d.bytes[at..at + d.text_len[i].to_u64()]) catch { std.Malformed { .. } => "" }
+            out.push(text.replace("\n", " "))
+        }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn settle(mut w: ui.Scene<Msg>, s: State) {
+    let sh = ui.FakeShell {}
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+/// Runs one step. False if the test ID is not on screen.
+pub fn drive(mut w: ui.Scene<Msg>, mut s: State, id: str, typed: Option<str>) -> bool {
+    let .Some(node) = node_of(w, id) else { return false }
+    let target = w.slab.v.decl.id[node]
+    // Controls outside the viewport do not activate, so wheel to them first. The pill floats.
+    if w.rect_of(target) is .Some(r) && r.y + r.h > 770.0 && !id.starts_with("pill") {
+        w.input_with(mut s, .Wheel { x: 195.0, y: 400.0, dy: r.y - 420.0 }, draw, on)
+        settle(mut w, s)
+    }
+    if typed is .Some(text) {
+        w.input_with(mut s, .Focus { id: target }, draw, on)
+        settle(mut w, s)
+        w.input_with(mut s, .Commit { text: text.clone() }, draw, on)
+    } else {
+        w.input_with(mut s, .Activate { id: target }, draw, on)
+    }
+    settle(mut w, s)
+    true
+}
+
+/// `--dump [--empty] [tap:<id> | type:<id>:<text>]...`
+pub fn dump(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
+    let empty = args.len() > 1 && args[1] == "--empty"
+    let s = State.new(empty)
+    let w = ui.Scene.open<Msg>(64, 390.0, 844.0)
+    settle(mut w, s)
+    for i in (if empty { 2u64 } else { 1u64 })..args.len() {
+        let parts = args[i].split(":")
+        let id = parts[1].clone()
+        let typed: Option<str> = if parts.len() > 2 {
+            .Some(args[i][parts[0].len() + id.len() + 2..args[i].len()].clone())
+        } else {
+            .None
+        }
+        if !drive(mut w, mut s, id, typed) {
+            std.sys.Stdio.eprintln("no element with test ID $id")
+            return 3u8
+        }
+    }
+    try { std.sys.Stdio.write_out(std.bytes.of_str(tree_text(w)).view_of())? } catch { std.sys.IoError { .. } => return 1u8 }
+    0u8
+}

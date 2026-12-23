@@ -1,0 +1,31 @@
+namespace pocket
+
+test "the #12 patch has 25 rows with old and new numbers" {
+    let pulls = load_pulls()
+    let rows = parse_patch(pulls[0].files[0].patch)
+    assert rows.len() == 25
+    assert rows[5].test_id() == "ln-deletions-4" || rows[4].test_id() == "ln-deletions-4"
+}
+
+test "code wraps within the column count and keeps every character" {
+    let code = "    const res = await fetch(url, { method: \"POST\", body }).catch(() => null);"
+    let joined = ""
+    for line in wrap_spans(code, FG, 38) {
+        let n: u64 = 0
+        for sp in line {
+            n += sp.text.len()
+            joined.push(sp.text)
+        }
+        assert n <= 38
+    }
+    assert joined == code
+}
+
+test "Copy keeps every note, however many are saved" {
+    let pulls = load_pulls()
+    for i in 0..500u64 {
+        pulls[0].notes.push(Note { path: "src/retry.ts", side: .Additions, start: i + 7, end: i + 7, kind: .Ask, quoted: "", body: "note $i" })
+    }
+    let out = build_feedback(pulls[0])
+    assert out.contains("\n501. [Ask] src/retry.ts:L506 @1a2b3c4\nnote 499\n")
+}

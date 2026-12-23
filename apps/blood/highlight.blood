@@ -1,0 +1,87 @@
+// Syntax colours and wrapping for one line of code. Blood text nodes have a single style, so a
+// line is a row of spans, and wrapping is by character count (the code font is monospaced).
+namespace pocket
+
+pub struct Span {
+    text: str
+    ink: u32
+}
+
+const KEYWORDS: [str; 11] = ["import", "export", "function", "const", "return", "for", "if", "throw", "new", "await", "async"]
+
+priv fn is_word(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+priv fn keyword(w: str) -> bool {
+    for k in KEYWORDS { if k == w { return true } }
+    false
+}
+
+/// Splits `code` into coloured spans that cover it all, in order. `base` colours plain text.
+priv fn tokens(code: str, base: u32) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let plain: u64 = 0
+    let i: u64 = 0
+    while i < code.len() {
+        let c = code.byte(i)
+        let end = i + 1
+        let ink = base
+        if c == '/' && end < code.len() && code.byte(end) == '/' {
+            end = code.len()
+            ink = SYNTAX_COMMENT
+        } else if c == '"' {
+            while end < code.len() && code.byte(end) != '"' { end += 1 }
+            if end < code.len() { end += 1 }
+            ink = SYNTAX_STRING
+        } else if is_word(c) {
+            while end < code.len() && is_word(code.byte(end)) { end += 1 }
+            if c >= '0' && c <= '9' { ink = MUTED }
+            else if keyword(code[i..end].clone()) { ink = ACCENT }
+        }
+        if ink != base {
+            if i > plain { out.push(Span { text: code[plain..i].clone(), ink: base }) }
+            out.push(Span { text: code[i..end].clone(), ink })
+            plain = end
+        }
+        i = end
+    }
+    if code.len() > plain { out.push(Span { text: code[plain..code.len()].clone(), ink: base }) }
+    out
+}
+
+/// Byte offsets where each wrapped line of at most `cols` characters ends, breaking at spaces.
+priv fn breaks(code: str, cols: u64) -> Vec<u64> {
+    let ends: Vec<u64> = []
+    let from: u64 = 0
+    while code.len() - from > cols {
+        let cut = from + cols
+        while cut > from + 1 && code.byte(cut - 1) != ' ' { cut -= 1 }
+        if cut == from + 1 { cut = from + cols }
+        ends.push(cut)
+        from = cut
+    }
+    ends.push(code.len())
+    ends
+}
+
+/// The wrapped lines of `code`, each a list of spans. The fixtures' code is ASCII.
+pub fn wrap_spans(code: str, base: u32, cols: u64) -> Vec<Vec<Span>> {
+    let spans = tokens(code, base)
+    let lines: Vec<Vec<Span>> = []
+    let from: u64 = 0
+    for to in breaks(code, cols) {
+        let line: Vec<Span> = []
+        let at: u64 = 0
+        for sp in spans {
+            let next = at + sp.text.len()
+            let a = if from > at { from } else { at }
+            let b = if to < next { to } else { next }
+            if a < b { line.push(Span { text: sp.text[a - at..b - at].clone(), ink: sp.ink }) }
+            at = next
+        }
+        lines.push(move line)
+        from = to
+    }
+    lines
+}
