@@ -8,7 +8,7 @@ stage=$1
 node "$root/harness/gen-blood.mjs"
 mkdir -p "$stage/pkg/pocket"
 for lib in verify abi ui; do rsync -a --delete "$cache/blood-src/pkg/$lib/" "$stage/pkg/$lib/"; done
-rsync -a --delete --exclude web/ --exclude linux/ "$root/apps/blood/" "$stage/pkg/pocket/"
+rsync -a --delete --exclude web/ --exclude linux/ --exclude ios/ "$root/apps/blood/" "$stage/pkg/pocket/"
 # The Wasm exports are Blood's own `ui-preview` wrapper, bound to this app's state and messages.
 sed -e 's/^namespace preview/namespace pocket/' -e 's/\bState\b/Web/g' -e 's/model: Model$/model: State/' \
   -e 's/model: Model {}/model: State.new(empty)/' -e 's/reduced: bool) -> u64/reduced: bool, empty: bool) -> u64/' \

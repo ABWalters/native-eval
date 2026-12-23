@@ -14,7 +14,7 @@ on:
     inputs:
       stack:
         type: choice
-        options: [all, react-native, exact, rune]
+        options: [all, react-native, exact, rune, blood]
 
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
           changed=$(git diff --name-only "$BEFORE" HEAD)
           message=$(git log -1 --format=%B)
           stacks=()
-          for s in react-native exact rune; do
+          for s in react-native exact rune blood; do
             if [ -n "$ASKED" ]; then
               [[ $ASKED == all || $ASKED == "$s" ]] && stacks+=("$s")
             elif grep -qE "^(apps/$s|spec)/" <<<"$changed" ||
@@ -210,5 +210,47 @@ jobs:
         with:
           name: pr-rune-ipa
           path: dist/pr-rune.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+  blood:
+    needs: select
+    if: contains(needs.select.outputs.stacks, 'blood')
+    runs-on: macos-26
+    timeout-minutes: 45
+    concurrency:
+      group: ios-blood-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      BLOOD_VERSION: "0.0.19" # the version harness/setup-blood.sh pins
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: anomalyco/blood
+          ref: v${{ env.BLOOD_VERSION }}
+          path: blood-src
+          persist-credentials: false
+      - name: Install the Blood toolchain
+        run: |
+          set -euo pipefail
+          # The installer checks the archive's SHA-256 before unpacking.
+          sh blood-src/tools/install/install.sh --version "$BLOOD_VERSION" \
+            --root "$RUNNER_TEMP/cache/blood"
+          mv blood-src "$RUNNER_TEMP/cache/blood-src"
+          echo "$RUNNER_TEMP/cache/blood/bin" >>"$GITHUB_PATH"
+          echo "NATIVE_EVAL_CACHE=$RUNNER_TEMP/cache" >>"$GITHUB_ENV"
+      - name: Build, package and verify
+        run: |
+          set -euo pipefail
+          harness/ios/build-blood.sh "$RUNNER_TEMP/stage" "$RUNNER_TEMP/out"
+          harness/ios/package-ipa.sh "$RUNNER_TEMP/out/PRBlood.app" dist/pr-blood.ipa \
+            dev.abwalters.nativeeval.blood 'PR Blood'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-blood-ipa
+          path: dist/pr-blood.ipa
           if-no-files-found: error
           retention-days: 7

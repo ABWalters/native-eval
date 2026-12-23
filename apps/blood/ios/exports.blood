@@ -1,0 +1,74 @@
+// The C exports Blood's UIKit host (`pkg/ui/ios`) calls. It ships that host but no example of
+// these. harness/ios/build-blood.sh adds this file to the staged package, for iOS only.
+namespace pocket
+
+struct Phone {
+    model: State
+    surface: ui.ios.Surface<Msg>
+    // How many Copy presses the host has already put on the pasteboard.
+    taken: u64 = 0
+}
+
+/// No snapshot is restored: the app starts from its fixtures.
+@export("blood_ios_open")
+pub fn ios_open(snapshot: [u8]) -> u64 {
+    let _ = snapshot
+    std.hot.box_new<Phone>(Phone {
+        model: State.new(false)
+        surface: ui.ios.Surface.new<Msg>(64u64, ui.tokens.Theme.Light)
+    })
+}
+
+@export("blood_ios_close")
+pub fn ios_close(handle: u64) -> bool {
+    std.hot.try_box_drop<Phone>(handle)
+}
+
+@export("blood_ios_snapshot")
+pub fn ios_snapshot(handle: u64, mut out: [u8]) -> u64 {
+    let _ = handle
+    let _ = out
+    0u64
+}
+
+/// Returns `Surface.requests`: bit 0 wants a frame, bit 1 wants the keyboard.
+@export("blood_ios_event")
+pub fn ios_event(
+    handle: u64, kind: u32, mods: u32, a: i32, b: i32, t_ns: u64, reduced: bool, text: [u8],
+) -> u32 {
+    let _ = reduced
+    let .Some(s) = std.hot.try_box_take<Phone>(handle) else { return 0u32 }
+    defer { std.hot.box_put<Phone>(handle, move s) }
+    provide { ui.WindowHost } {
+        if kind == ui.engine.EV_PREEDIT || kind == ui.engine.EV_COMMIT {
+            // The host sends everything typed so far, not the latest keystroke, and the app has
+            // one text field: the text replaces the draft.
+            // The host sends complete UTF-8; anything else empties the draft.
+            let typed: str = std.text.from_utf8_slice(text) ?? ""
+            s.model.draft = typed.clone()
+            s.surface.window.invalidate()
+        } else {
+            let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns }
+            ui.ios.route_with(mut s.surface.window, mut s.model, ev, draw, on)
+        }
+        s.surface.frame_with(s.model, handle, draw)
+    }
+    // The keyboard stays up for as long as the composer is open.
+    let budget: u32 = if s.model.composing { 2000u32 } else { 0u32 }
+    s.surface.requests(budget, false)
+}
+
+/// The text of a Copy press the host has not taken yet; 0 when there is none.
+@export("blood_ios_copied")
+pub fn ios_copied(handle: u64, mut out: [u8]) -> u64 {
+    let .Some(s) = std.hot.try_box_take<Phone>(handle) else { return 0u64 }
+    defer { std.hot.box_put<Phone>(handle, move s) }
+    if s.model.copies == s.taken { return 0u64 }
+    let text = std.bytes.of_str(s.model.copied_text)
+    // Never cut a copy short: report the size needed and wait for a buffer that fits.
+    if text.len() <= out.len() {
+        for i in 0..text.len() { out[i] = text[i] }
+        s.taken = s.model.copies
+    }
+    text.len()
+}
