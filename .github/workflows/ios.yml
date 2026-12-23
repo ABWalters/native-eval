@@ -1,5 +1,5 @@
 # One unsigned arm64 device IPA per stack, to sideload with iloader. No signing secrets.
-# macOS minutes are billed at a high multiplier, so a job runs only when asked for:
+# The macOS builds are slow, so a job runs only when asked for:
 #   - a push to a branch builds the stacks whose app folder changed, or that the newest commit
 #     message names as [ios:<stack>] (or [ios:all]);
 #   - a manual run (once this file is on the default branch) builds the chosen stack.
@@ -98,5 +98,63 @@ jobs:
         with:
           name: pr-react-native-ipa
           path: dist/pr-react-native.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+  exact:
+    needs: select
+    if: contains(needs.select.outputs.stacks, 'exact')
+    # Exact's iOS host needs iOS 27.1 APIs, which the Xcode 26 images do not have.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    concurrency:
+      group: ios-exact-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      EXACT_REF: c91cb6c41cb9a7153c8eb96c3b12f262c7d05176 # the commit harness/setup-exact.sh pins
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: expo/exact
+          ref: ${{ env.EXACT_REF }}
+          path: exact-src
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            exact-src/target
+          key: exact-${{ runner.arch }}-${{ env.EXACT_REF }}
+      - run: node harness/gen-exact.mjs
+      - name: Build the app from Exact's source, for a device
+        working-directory: exact-src
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-apple-ios
+          cargo run --locked --release -p exact-apple-tool -- prebuild device
+          # From source, not onto a prebuilt host: the clipboard grant needs its own link.
+          cargo run --locked --release -p exact-apple-tool -- \
+            build device --app "$GITHUB_WORKSPACE/apps/exact/app.contract"
+      - name: Package and verify
+        run: |
+          set -euo pipefail
+          id=dev.abwalters.nativeeval.exact
+          app=
+          while IFS= read -r plist; do
+            found=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist" || true)
+            [ "$found" = "$id" ] && app=$(dirname "$plist")
+          done < <(find exact-src/target -path '*.app/Info.plist')
+          test -n "$app"
+          harness/ios/package-ipa.sh "$app" dist/pr-exact.ipa "$id" 'PR Exact'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-exact-ipa
+          path: dist/pr-exact.ipa
           if-no-files-found: error
           retention-days: 7
