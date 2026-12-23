@@ -138,6 +138,7 @@ jobs:
         run: |
           set -euo pipefail
           rustup target add aarch64-apple-ios
+          cargo fetch --locked # the tool runs cargo offline
           cargo run --locked --release -p exact-apple-tool -- prebuild device
           # From source, not onto a prebuilt host: the clipboard grant needs its own link.
           cargo run --locked --release -p exact-apple-tool -- \
