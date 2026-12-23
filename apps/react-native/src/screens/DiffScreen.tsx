@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TopBar } from '../components/TopBar';
 import { TitleBlock } from '../components/TitleBlock';
 import { FileCard, Placeholder } from '../components/FileCard';
@@ -20,6 +21,7 @@ type Props = {
 // The reading screen for one PR: Changes tab with file cards, diff rows and the bottom pill.
 export function DiffScreen({ pr, review, update, onBack }: Props) {
   const r = useReview(pr, review, update);
+  const insets = useSafeAreaInsets();
   const changes = r.tab === 'changes';
   const rows = (path: string) => r.rowsByPath[path];
   const range = r.sel ? rangeOf(r.sel) : null;
@@ -37,7 +39,13 @@ export function DiffScreen({ pr, review, update, onBack }: Props) {
         onTab={r.setTab}
         onBack={onBack}
       />
-      <ScrollView style={s.scroll} contentContainerStyle={s.content}>
+      <ScrollView
+        style={s.scroll}
+        contentContainerStyle={[s.content, { paddingBottom: 110 + insets.bottom }]}
+        // iOS: keeps the composer above the keyboard, and its buttons tappable while it is up.
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+      >
         {changes ? (
           <>
             <TitleBlock pr={pr} viewed={r.viewedCount} total={pr.files.length} />
@@ -108,7 +116,7 @@ export function DiffScreen({ pr, review, update, onBack }: Props) {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
   scroll: { flex: 1 },
-  content: { paddingTop: 0, paddingBottom: 110 },
+  content: { paddingTop: 0 },
   placeholder: { padding: 40, alignItems: 'center' },
   placeholderText: { fontFamily: font.uiBold, fontSize: 24, color: c.fg },
   hidden: { position: 'absolute', top: 0, left: 0, width: 1, height: 1, opacity: 0 },

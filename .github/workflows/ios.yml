@@ -1,0 +1,102 @@
+# One unsigned arm64 device IPA per stack, to sideload with iloader. No signing secrets.
+# macOS minutes are billed at a high multiplier, so a job runs only when asked for:
+#   - a push to a branch builds the stacks whose app folder changed, or that the newest commit
+#     message names as [ios:<stack>] (or [ios:all]);
+#   - a manual run (once this file is on the default branch) builds the chosen stack.
+# Pushes to the default branch build nothing.
+name: iOS
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: [.github/workflows/ios.yml, apps/**, spec/**, harness/ios/**]
+  workflow_dispatch:
+    inputs:
+      stack:
+        type: choice
+        options: [all, react-native, exact, rune]
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      stacks: ${{ steps.pick.outputs.stacks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: pick
+        env:
+          BEFORE: ${{ github.event.before }}
+          ASKED: ${{ inputs.stack }}
+        run: |
+          set -euo pipefail
+          # A new branch has no "before": compare with where it left main.
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=$(git merge-base origin/main HEAD)
+          changed=$(git diff --name-only "$BEFORE" HEAD)
+          message=$(git log -1 --format=%B)
+          stacks=()
+          for s in react-native exact rune; do
+            if [ -n "$ASKED" ]; then
+              [[ $ASKED == all || $ASKED == "$s" ]] && stacks+=("$s")
+            elif grep -qE "^(apps/$s|spec)/" <<<"$changed" ||
+              [[ $message == *"[ios:$s]"* || $message == *"[ios:all]"* ]]; then
+              stacks+=("$s")
+            fi
+          done
+          echo "stacks=${stacks[*]}" | tee -a "$GITHUB_OUTPUT"
+
+  react-native:
+    needs: select
+    if: contains(needs.select.outputs.stacks, 'react-native')
+    runs-on: macos-26
+    timeout-minutes: 45
+    concurrency:
+      group: ios-react-native-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/react-native/package-lock.json
+      - run: npm ci
+        working-directory: apps/react-native
+      - run: npx expo prebuild --platform ios --no-install
+        working-directory: apps/react-native
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            apps/react-native/ios/Pods
+          key: pods-${{ runner.arch }}-${{ hashFiles('apps/react-native/package-lock.json', 'apps/react-native/app.json') }}
+      - run: pod install
+        working-directory: apps/react-native/ios
+      - name: Build for device without signing
+        working-directory: apps/react-native
+        run: |
+          set -euo pipefail
+          workspace=$(echo ios/*.xcworkspace)
+          xcodebuild -quiet -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/device" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package and verify
+        run: |
+          app=$(echo "$RUNNER_TEMP"/device/Build/Products/Release-iphoneos/*.app)
+          test -s "$app/main.jsbundle"
+          harness/ios/package-ipa.sh "$app" dist/pr-react-native.ipa dev.abwalters.nativeeval.rn 'PR RN'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-react-native-ipa
+          path: dist/pr-react-native.ipa
+          if-no-files-found: error
+          retention-days: 7

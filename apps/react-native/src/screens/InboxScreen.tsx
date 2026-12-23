@@ -1,14 +1,18 @@
 // The PR inbox: a header with the count, then one tappable row per open PR.
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PullRequest } from '../data';
 import { c, font } from '../theme';
 
 type Props = { pulls: PullRequest[]; onOpen: (number: number) => void };
 
 export function InboxScreen({ pulls, onOpen }: Props) {
+  const insets = useSafeAreaInsets();
   return (
-    <View testID="inbox" style={s.root}>
-      <ScrollView contentContainerStyle={s.content}>
+    <View testID="inbox" style={[s.root, { paddingTop: insets.top }]}>
+      <ScrollView
+        contentContainerStyle={[s.content, { paddingBottom: 48 + insets.bottom }]}
+      >
         <View style={s.header}>
           <Text style={s.eyebrow}>// Open pull requests</Text>
           <Text style={s.heading}>{`${pulls.length} to read.`}</Text>

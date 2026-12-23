@@ -14,3 +14,4 @@ test-results/
 /apps/exact/generated/
 # written by harness/gen-blood.mjs
 /apps/blood/generated.blood
+/apps/react-native/ios/

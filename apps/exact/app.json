@@ -1,16 +1,17 @@
 {
   "name": "Pocket Review",
   "short_name": "Pocket Review",
-  "id": "com.example.pocketreview",
+  "id": "dev.abwalters.nativeeval.exact",
   "start_url": "/",
   "display": "standalone",
   "theme_color": "#ffffff",
   "background_color": "#ffffff",
   "app": {
-    "id": "com.example.pocketreview",
-    "name": "Pocket Review"
+    "id": "dev.abwalters.nativeeval.exact",
+    "name": "PR Exact"
   },
   "grants": ["clipboard.write"],
+  "userInterfaceStyle": "light",
   "host": {
     "ios": { "minimumOS": "17.0", "deviceFamily": ["iphone"] }
   },

@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { useState } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
@@ -39,7 +40,7 @@ export default function App() {
   const open = openNumber === null ? undefined : findPull(openNumber);
 
   return (
-    <>
+    <SafeAreaProvider>
       <StatusBar style="dark" />
       {open ? (
         <DiffScreen
@@ -54,6 +55,6 @@ export default function App() {
       ) : (
         <InboxScreen pulls={inbox} onOpen={setOpenNumber} />
       )}
-    </>
+    </SafeAreaProvider>
   );
 }
