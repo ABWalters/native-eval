@@ -20,7 +20,7 @@ case $stack in react-native) port=8091 ;; exact) port=8766 ;; rune) port=8092 ;;
 url=http://127.0.0.1:$port/
 case $target in
   web | linux) ;;
-  ios) echo "iOS is not set up yet (see RESULTS.md)" >&2; exit 2 ;;
+  ios) echo "iOS builds run on GitHub Actions (see README.md)" >&2; exit 2 ;;
   *) echo "unknown target: $target" >&2; exit 2 ;;
 esac
 
