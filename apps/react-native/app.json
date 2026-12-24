@@ -8,6 +8,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
+      "icon": "../../harness/ios/icons/rn.png",
       "bundleIdentifier": "dev.abwalters.nativeeval.rn",
       "infoPlist": {
         "CFBundleDisplayName": "PR RN"
