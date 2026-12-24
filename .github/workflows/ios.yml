@@ -107,7 +107,7 @@ jobs:
     if: contains(needs.select.outputs.stacks, 'exact')
     # Exact's iOS host needs iOS 27.1 APIs, which the Xcode 26 images do not have.
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     concurrency:
       group: ios-exact-${{ github.ref }}
       cancel-in-progress: true
@@ -125,13 +125,14 @@ jobs:
           ref: ${{ env.EXACT_REF }}
           path: exact-src
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             exact-src/target
-          key: exact-${{ runner.arch }}-${{ env.EXACT_REF }}
+          key: exact-${{ runner.arch }}-${{ env.EXACT_REF }}-${{ github.run_id }}
+          restore-keys: exact-${{ runner.arch }}-${{ env.EXACT_REF }}-
       - run: node harness/gen-exact.mjs
       - name: Build the app from Exact's source, for a device
         working-directory: exact-src
@@ -139,10 +140,11 @@ jobs:
           set -euo pipefail
           rustup target add aarch64-apple-ios
           cargo fetch --locked # the tool runs cargo offline
-          cargo run --locked --release -p exact-apple-tool -- prebuild device
           # From source, not onto a prebuilt host: the clipboard grant needs its own link.
+          # `core` builds just this app's library; without it the tool wants `prebuild device`,
+          # every variant of the library, which ran past 90 minutes on a runner.
           cargo run --locked --release -p exact-apple-tool -- \
-            build device --app "$GITHUB_WORKSPACE/apps/exact/app.contract"
+            build device core --app "$GITHUB_WORKSPACE/apps/exact/app.contract"
       - name: Package and verify
         run: |
           set -euo pipefail
@@ -160,6 +162,15 @@ jobs:
           path: dist/pr-exact.ipa
           if-no-files-found: error
           retention-days: 7
+      # Exact is slow to compile, so a failed or cancelled run keeps what it built.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            exact-src/target
+          key: exact-${{ runner.arch }}-${{ env.EXACT_REF }}-${{ github.run_id }}
 
   rune:
     needs: select
