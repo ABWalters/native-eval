@@ -296,3 +296,27 @@ jobs:
           name: pr-blood-simulator
           path: shots
           retention-days: 7
+
+  # TEMPORARY: how far the upload gets without a real key. Removed before review.
+  archive-check:
+    needs: [react-native, exact, rune, blood]
+    if: ${{ !cancelled() }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pr-*-ipa
+          merge-multiple: true
+          path: unsigned
+      - run: |
+          export ASC_KEY_P8 ASC_KEY_ID=ABCDEFGHIJ ASC_ISSUER_ID=00000000-0000-0000-0000-000000000000
+          export APPLE_TEAM_ID=ABCDEFGHIJ BUILD_NUMBER=1.1
+          ASC_KEY_P8=$(openssl ecparam -genkey -name prime256v1 -noout | openssl pkcs8 -topk8 -nocrypt)
+          for ipa in unsigned/*.ipa; do
+            echo "== $ipa"
+            harness/ios/upload-testflight.sh "$ipa" || echo "exit $?"
+          done
