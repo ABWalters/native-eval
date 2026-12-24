@@ -1,0 +1,13 @@
+[package]
+name = "react-rune-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The same Rune revision as apps/rune.
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "42f91591853d36551efb92d6bf0f892e284a59c4" }
+rune-embed = { git = "https://github.com/anomalyco/rune", rev = "42f91591853d36551efb92d6bf0f892e284a59c4" }
+serde_json = "1"
+
+[workspace]

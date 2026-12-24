@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Usage: harness/stack.sh <run|test|shot> <react-native|exact|rune|blood> <web|linux>
+# Usage: harness/stack.sh <run|test|shot> <react-native|exact|rune|blood|react-blood|react-rune>
+#          <web|linux>     (react-blood and react-rune: linux only)
 # The justfile calls this. Tools and build output live under $NATIVE_EVAL_CACHE.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -8,18 +9,25 @@ export PATH=$cache/exact-bin/bin:$cache/wbg/bin:$cache/blood/bin:$PATH
 [ ! -d "$cache/rn-gtk/venv/bin" ] || export PATH=$PATH:$cache/rn-gtk/venv/bin
 export CARGO_TARGET_DIR=$cache/rune-target
 export EXPO_NO_TELEMETRY=1
-verb=${1:?run, test or shot} stack=${2:?react-native, exact, rune or blood} target=${3:?web or linux}
+verb=${1:?run, test or shot} stack=${2:?react-native, exact, rune, blood, react-blood or react-rune} target=${3:?web or linux}
 app=$root/apps/$stack
+case $stack in react-blood | react-rune) app=$root/apps/react-desktop ;; esac
+react_out=$cache/$stack
 shots=$root/harness/shots/$stack-$target
 rune_src=${RUNE_SRC:-$cache/rune}
 rune_web=$cache/rune-web
 blood_stage=$cache/blood-app
 blood_bin=$cache/blood-out/pocket-review
 blood_web=$cache/blood-web
-case $stack in react-native) port=8091 ;; exact) port=8766 ;; rune) port=8092 ;; blood) port=8093 ;; *) exit 2 ;; esac
+case $stack in react-native) port=8091 ;; exact) port=8766 ;; rune) port=8092 ;; blood) port=8093 ;; react-blood | react-rune) port=0 ;; *) exit 2 ;; esac
 url=http://127.0.0.1:$port/
 case $target in
-  web | linux) ;;
+  web | linux)
+    case $stack-$target in
+      react-blood-web | react-rune-web)
+        echo "$stack is Linux only; for the web use react-native" >&2; exit 2 ;;
+    esac
+    ;;
   ios) echo "iOS builds run on GitHub Actions (see README.md)" >&2; exit 2 ;;
   *) echo "unknown target: $target" >&2; exit 2 ;;
 esac
@@ -33,6 +41,7 @@ prepare() { # install dependencies and generate inputs
       "$root/harness/stage-blood.sh" "$blood_stage"
       (cd "$blood_stage" && blood --db db load .)
       ;;
+    react-blood | react-rune) [ -d "$app/node_modules" ] || (cd "$app" && npm install) ;;
   esac
 }
 
@@ -47,6 +56,7 @@ build() {
       (cd "$blood_stage" && BLOOD_CC=$cache/bin/wgpu-cc blood --db db build pocket.main -o "$blood_bin")
       ;;
     blood-web) "$root/harness/build-blood-web.sh" "$blood_stage" "$blood_web" ;;
+    react-*-linux) "$app/stage.sh" "${stack#react-}" "$react_out" ;;
   esac
 }
 
@@ -56,6 +66,7 @@ binary() { # the native executable that build() made
     exact) echo "$app"/target/exact-linux/build/app-*/app ;;
     rune) echo "$CARGO_TARGET_DIR/release/pocket-review" ;;
     blood) echo "$blood_bin" ;;
+    react-blood | react-rune) echo "$react_out/pocket-review" ;;
   esac
 }
 
@@ -93,8 +104,10 @@ prepare
 # GTK finds the app's fonts through this file.
 [ "$stack-$target" != react-native-linux ] || export FONTCONFIG_FILE=$app/linux/fonts.conf
 [ "$stack-$target" != blood-linux ] || export FONTCONFIG_FILE=$app/linux/fonts.conf
-# Blood's renderer needs Vulkan, which a software-rendered headless compositor cannot present.
-[ "$stack-$verb" != blood-shot ] || export WLR_RENDERER=${WLR_RENDERER:-vulkan}
+# These renderers need Vulkan, which a software-rendered headless compositor cannot present.
+case $stack-$verb in
+  blood-shot | react-blood-shot | react-rune-shot) export WLR_RENDERER=${WLR_RENDERER:-vulkan} ;;
+esac
 
 case $verb in
   run)
@@ -132,8 +145,17 @@ case $verb in
           && BLOOD_CC=$cache/bin/wgpu-cc blood --db db build pocket.main -o "$blood_bin")
         BLOOD_BIN=$blood_bin node "$root/harness/checklist.mjs" blood
         ;;
+      react-blood | react-rune)
+        (cd "$app" && npx tsc --noEmit)
+        build
+        [ "$stack" != react-blood ] \
+          || (cd "$react_out/stage" && BLOOD_CC=$cache/bin/wgpu-cc blood test prblood.draw_tests)
+        REACT_DESKTOP_DIR=$react_out node "$root/harness/checklist.mjs" "$stack"
+        ;;
     esac
-    if [ "$target" = linux ] || [ "$stack" = rune ]; then
+    if [[ $stack == react-blood || $stack == react-rune ]]; then
+      : # built above
+    elif [ "$target" = linux ] || [ "$stack" = rune ]; then
       build
     elif [ "$stack" = blood ]; then
       build

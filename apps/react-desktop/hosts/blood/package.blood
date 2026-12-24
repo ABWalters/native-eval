@@ -1,0 +1,11 @@
+Package {
+    name: "prblood"
+    src: "."
+    entry: "prblood.main"
+    // `poll`, to read stdin only when it has data.
+    ffi: .Some { value: Ffi { symbols: ["poll"] } }
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+    ]
+}

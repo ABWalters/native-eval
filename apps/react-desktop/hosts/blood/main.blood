@@ -1,0 +1,162 @@
+/// The Blood window: trees arrive on stdin, presses and typing leave on stdout (`launch.sh`).
+namespace prblood
+
+pub struct Draft { id: u64, seq: u64, text: str }
+
+/// Puts the unacknowledged text back into a tree React built before it saw the latest key.
+fn restore(mut n: Node, draft: Draft) {
+    if n.id == draft.id && (n.props.ack_seq ?? 0u64) < draft.seq { n.props.value = .Some(draft.text.clone()) }
+    for i in 0..n.children.len() { restore(mut n.children[i], draft) }
+}
+
+pub struct State {
+    tree: Option<Node> = .None
+    pending: std.bytes.Bytes
+    /// Text waiting to go to the clipboard: only the window loop has the handle.
+    clipboard: Option<str> = .None
+    /// The field being typed in. React's value lags the keys, so it is kept until acknowledged.
+    draft: Option<Draft> = .None
+    pan: u64 = 0u64
+}
+
+/// The app's own typefaces, copied next to the binary by `stage.sh`.
+const FONTS: str = "@FONTS@"
+
+fn fonts() -> ui.app.FontSet {
+    let set = ui.app.FontSet.new()
+    set.add(REGULAR, "${FONTS}/Inter_400Regular.ttf")
+    set.add(MEDIUM, "${FONTS}/Inter_500Medium.ttf")
+    set.add(SEMIBOLD, "${FONTS}/Inter_600SemiBold.ttf")
+    set.add(BOLD, "${FONTS}/Inter_700Bold.ttf")
+    set.add(MONO, "${FONTS}/JetBrainsMono_400Regular.ttf")
+    set
+}
+
+/// Whether a read of stdin would return at once. The window can wake again for data already read,
+/// and a blocking read there would freeze it.
+fn readable() -> bool needs { std.os.Libc } {
+    let fds = std.os.poll_batch(0i32, std.os.POLLIN)
+    try { std.os.Libc.poll(mut fds, std.ffi.CNfds.from_u64(1u64), 0i32)? > 0i32 } catch { std.os.Errno { .. } => false }
+}
+
+/// Takes what stdin holds: every clipboard line, and the last whole tree. False once React is gone.
+fn receive(mut s: State) -> bool needs { std.sys.Stdio, std.os.Libc } {
+    if !readable() { return true }
+    let n = try { std.sys.Stdio.read_in(mut s.pending)? } catch { std.sys.IoError { .. } => 0u64 }
+    if n == 0u64 { return false }
+    let bytes = s.pending.view_of()
+    let start = 0u64
+    for end in 0..bytes.len() {
+        if bytes[end] != '\n' { continue }
+        try {
+            let command: Command = std.json.decode_bytes(bytes[start..end])?
+            if command.clipboard is .Some(text) { s.clipboard = .Some(text.clone()) }
+            if command.tree is .Some(tree) {
+                let next = tree.clone()
+                if s.draft is .Some(draft) { restore(mut next, draft) }
+                s.tree = .Some(move next)
+            }
+        } catch {
+            std.json.Bad { .. } => std.sys.Stdio.eprintln("pocket-review: bad line from React")
+        }
+        start = end + 1u64
+    }
+    let rest = std.bytes.Bytes.new()
+    rest.push_bytes(bytes[start..bytes.len()])
+    s.pending = move rest
+    true
+}
+
+/// Writes one line to React. False once it is gone.
+fn send(line: std.bytes.Bytes) -> bool needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(line.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Stdio, std.os.Libc } {
+    match move msg {
+        .Press { id } => {
+            let out = std.bytes.Bytes.new()
+            out.push_str("{\"type\":\"press\",\"id\":")
+            out.push_u64(id)
+            out.push_str("}\n")
+            if !send(out) { cmds.quit() }
+        }
+        .Typed { id, text } => {
+            let seq = if s.draft is .Some(draft) { draft.seq + 1u64 } else { 1u64 }
+            s.draft = .Some(Draft { id, seq, text: text.clone() })
+            if s.tree is .Some(tree) {
+                let next = tree.clone()
+                restore(mut next, Draft { id, seq, text: text.clone() })
+                s.tree = .Some(move next)
+            }
+            let out = std.bytes.Bytes.new()
+            out.push_str("{\"type\":\"input\",\"id\":")
+            out.push_u64(id)
+            out.push_str(",\"value\":")
+            out.push_str(std.json.encode(text))
+            out.push_str(",\"seq\":")
+            out.push_u64(seq)
+            out.push_str("}\n")
+            if !send(out) { cmds.quit() }
+        }
+        // Sideways scrolling: one offset in characters, shared by every unwrapped diff.
+        .Pan { by } => s.pan = std.num.max(0i64, s.pan.to_i64() + by).to_u64()
+        .Input => if !receive(mut s) { cmds.quit() }
+        .Quit => cmds.quit()
+    }
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let width = v.width()
+    v.key(ui.KeyIn.Left, ui.Mods {}, Msg.Pan { by: -8i64 })
+    v.key(ui.KeyIn.Right, ui.Mods {}, Msg.Pan { by: 8i64 })
+    v.key(ui.KeyIn.Char { ch: 'q' }, ui.Mods { cmd: true }, Msg.Quit)
+    let white = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xffffffu32, 1.0)) })
+    v.col("root", ui.Box { h: ui.Sizing.Fill, style: white }) { mut v =>
+        if s.tree is .Some(tree) {
+            draw_node(mut v, tree, Ctx { width, in_row: false, pan: s.pan })
+        }
+    }
+    // Shift and the wheel pan sideways: `ui` on Linux delivers no horizontal scroll.
+    v.on_input { move e =>
+        match e.kind {
+            .Wheel { dy, .. } if e.mods.shift => .Send(Msg.Pan { by: if dy > 0.0 { 4i64 } else { -4i64 } })
+            _ => .Pass
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        provide { ui.WindowHost, std.os.Libc } {
+            let r = ui.app.Runner.open<ui.app.Main, Msg>()
+            defer r.close()
+            r.set_fonts(fonts())
+            let state = State { pending: std.bytes.Bytes.new() }
+            loop {
+                let more = r.next(
+                    mut state,
+                    { s, mut sh =>
+                        sh.window(ui.app.MAIN, "Pocket Review", 390.0, 844.0)
+                        sh.on_close(Msg.Quit)
+                        sh.fd(0i32, Msg.Input)
+                    },
+                    { _, app, mut v => draw(app, mut v) },
+                    update,
+                )
+                if !more { break }
+                // Without a GPU adapter `ui` would otherwise retry for ever.
+                if r.open_error_count() > 0u64 { return 2u8 }
+                if std.mem.take(mut state.clipboard) is .Some(text) {
+                    let _ = ui.engine.host_clipboard_write(r.window_handle(ui.app.MAIN), text)
+                }
+            }
+            0u8
+        }
+    }
+}

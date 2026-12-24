@@ -1,0 +1,98 @@
+/// The window's behaviour without a window: `ui.Scene` draws and takes input headlessly.
+namespace prblood.draw_tests
+
+/// An inbox of forty pressable rows, shown or hidden behind a pull request.
+fn screen(opened: bool) -> str {
+    let rows: Vec<str> = []
+    for i in 0..40u64 {
+        rows.push("{\"id\":${100u64 + i},\"kind\":\"col\",\"props\":{\"h\":40,\"on_press\":true}}")
+    }
+    let list = std.text.join(rows, ",")
+    let shell = if opened { "\"h\":0,\"hidden\":true" } else { "\"grow\":1" }
+    let pull = if opened { ",{\"id\":4,\"kind\":\"col\",\"props\":{\"grow\":1,\"fill\":\"#ffffff\"}}" } else { "" }
+    "{\"tree\":{\"id\":1,\"kind\":\"col\",\"props\":{\"grow\":1},\"children\":[{\"id\":2,\"kind\":\"col\",\"props\":{$shell},\"children\":[{\"id\":3,\"kind\":\"col\",\"props\":{\"scroll\":\"vertical\",\"grow\":1},\"children\":[$list]}]}$pull]}}"
+}
+
+struct State { opened: Option<prblood.Command> = .None, pressed: u64 = 0u64 }
+
+fn parse(opened: bool) -> Option<prblood.Command> {
+    try {
+        let command: prblood.Command = std.json.decode(screen(opened))?
+        .Some(move command)
+    } catch {
+        std.json.Bad { .. } => .None
+    }
+}
+
+fn draw(s: State, mut v: ui.View<prblood.Msg>) {
+    v.col("root", ui.Box { h: ui.Sizing.Fill }) { mut v =>
+        if s.opened is .Some(command) && command.tree is .Some(tree) {
+            prblood.draw_node(mut v, tree, prblood.Ctx { width: 400.0, in_row: false })
+        }
+    }
+}
+
+fn on(mut s: State, move msg: prblood.Msg, move cmds: ui.Cmds<prblood.Msg>) -> ui.Cmds<prblood.Msg> {
+    if msg is .Press { id } { s.pressed = id }
+    move cmds
+}
+
+test "a click presses the row, and the inbox keeps its scroll behind a pull request" {
+    let s = State { opened: parse(false) }
+    let w = ui.Scene.open<prblood.Msg>(512, 400.0, 300.0)
+    w.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let list = ui.key("root").index(1u64).index(2u64).child("s3")
+    let _ = w.input_with(mut s, .Wheel { x: 100.0, y: 100.0, dy: 400.0 }, draw, on)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let before = w.scroll_of(list)
+    assert before > 0.0
+    let _ = w.input_with(mut s, .Down { x: 100.0, y: 20.0 }, draw, on)
+    let _ = w.input_with(mut s, .Up { x: 100.0, y: 20.0 }, draw, on)
+    assert s.pressed >= 100u64
+    s.opened = parse(true)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    s.opened = parse(false)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    assert w.scroll_of(list) == before
+}
+
+test "code wraps at the column limit, or pans sideways by skipping columns" {
+    let spans: Vec<prblood.Span> = [
+        prblood.Span { text: "abcd", color: .None, fill: .None }
+        prblood.Span { text: "éfgh", color: .None, fill: .None }
+    ]
+    let wrapped = prblood.lines(spans, 3u64, 0u64)
+    assert wrapped.len() == 3u64
+    assert wrapped[1u64][0u64].text == "d"
+    assert wrapped[1u64][1u64].text == "éf"
+    let panned = prblood.lines(spans, 100u64, 5u64)
+    assert panned.len() == 1u64
+    assert panned[0u64][0u64].text == "fgh"
+}
+
+fn window(s: prblood.State, mut v: ui.View<prblood.Msg>) { prblood.draw(s, mut v) }
+
+fn panned(mut s: prblood.State, move msg: prblood.Msg, move cmds: ui.Cmds<prblood.Msg>) -> ui.Cmds<prblood.Msg> {
+    if msg is .Pan { by } { s.pan = std.num.max(0i64, s.pan.to_i64() + by).to_u64() }
+    move cmds
+}
+
+test "arrow keys pan sideways" {
+    let s = prblood.State { pending: std.bytes.Bytes.new() }
+    let w = ui.Scene.open<prblood.Msg>(64, 400.0, 300.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, window)
+    let _ = w.input_with(mut s, .Key { key: ui.KeyIn.Right }, window, panned)
+    assert s.pan == 8u64
+}
+
+test "code wraps between words and keeps symbols apart" {
+    let spans: Vec<prblood.Span> = [prblood.Span { text: "ab >= cd", color: .None, fill: .None }]
+    let wrapped = prblood.lines(spans, 6u64, 0u64)
+    assert wrapped.len() == 2u64
+    assert wrapped[0u64].len() == 2u64
+    assert wrapped[0u64][1u64].text == "= "
+    assert wrapped[1u64][0u64].text == "cd"
+}

@@ -1,0 +1,88 @@
+/// What `renderer/main.tsx` sends, one JSON object per line: a tree for each React commit, or text
+/// for the clipboard. Unknown keys are skipped.
+namespace prblood
+
+@derive(std.Json)
+pub struct Command { tree: Option<Node>, clipboard: Option<str> }
+
+@derive(std.Json)
+pub struct Node { id: u64, kind: str, props: Props, children: Vec<Node> = [] }
+
+@derive(std.Json)
+pub struct Span { text: str, color: Option<str>, fill: Option<str> }
+
+@derive(std.Json, Copy)
+pub struct Pin {
+    top: Option<f32>
+    left: Option<f32>
+    right: Option<f32>
+    bottom: Option<f32>
+    left_pct: Option<f32>
+}
+
+/// Polylines in a 24 x 24 box, each `x, y, x, y, ...`.
+@derive(std.Json)
+pub struct Icon { size: f32, width: f32, lines: Vec<Vec<f32>> }
+
+@derive(std.Json)
+pub struct Props {
+    w: Option<f32>
+    h: Option<f32>
+    w_full: Option<bool>
+    h_full: Option<bool>
+    max_w: Option<f32>
+    min_w: Option<f32>
+    min_h: Option<f32>
+    grow: Option<f32>
+    pad: Option<f32>
+    px: Option<f32>
+    py: Option<f32>
+    pt: Option<f32>
+    pr: Option<f32>
+    pb: Option<f32>
+    pl: Option<f32>
+    mt: Option<f32>
+    mr: Option<f32>
+    mb: Option<f32>
+    ml: Option<f32>
+    gap: Option<f32>
+    radius: Option<f32>
+    border_width: Option<f32>
+    border_top: Option<f32>
+    border_color: Option<str>
+    fill: Option<str>
+    color: Option<str>
+    font_size: Option<f32>
+    font_weight: Option<f32>
+    mono: Option<bool>
+    align_items: Option<str>
+    justify: Option<str>
+    text_align: Option<str>
+    center: Option<bool>
+    hidden: Option<bool>
+    on_press: Option<bool>
+    scroll: Option<str>
+    text: Option<str>
+    spans: Option<Vec<Span>>
+    value: Option<str>
+    placeholder: Option<str>
+    label: Option<str>
+    invisible: Option<bool>
+    ack_seq: Option<u64>
+    pin: Option<Pin>
+    icon: Option<Icon>
+    w_frac: Option<f32>
+    ml_auto: Option<bool>
+    border_left: Option<f32>
+    border_right: Option<f32>
+    border_bottom: Option<f32>
+    border_top_color: Option<str>
+    border_left_color: Option<str>
+    border_right_color: Option<str>
+    border_bottom_color: Option<str>
+    self_start: Option<bool>
+    line_height: Option<f32>
+    shadow_alpha: Option<f32>
+    shadow_blur: Option<f32>
+    shadow_dy: Option<f32>
+}

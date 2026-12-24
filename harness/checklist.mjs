@@ -1,6 +1,7 @@
 // The behaviour checklist of spec/inbox.md section 7 plus seven diff-screen regressions, driven
 // from outside by test ID. The same checks for every stack.
-//   node harness/checklist.mjs <react-native|exact|rune|blood>   (web stacks: dev server running)
+//   node harness/checklist.mjs <react-native|exact|rune|blood|react-blood|react-rune>
+//   (web stacks: dev server running)
 import { readFileSync } from 'node:fs';
 import { driver } from './drive.mjs';
 

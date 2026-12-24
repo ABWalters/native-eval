@@ -19,6 +19,9 @@ just shot <stack> <target>   # screenshots into harness/shots/
 `<stack>` is `react-native`, `exact`, `rune` or `blood`; `<target>` is `web` or `linux`. iOS is built
 on GitHub Actions: see below.
 
+`<stack>` can also be `react-blood` or `react-rune` (Linux only): the React Native app's own screens
+drawn by Blood or Rune. See [apps/react-desktop](apps/react-desktop).
+
 ## iOS
 
 [`.github/workflows/ios.yml`](.github/workflows/ios.yml) builds one **unsigned** arm64 device IPA
