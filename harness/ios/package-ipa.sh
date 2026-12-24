@@ -19,7 +19,8 @@ test "$(lipo -archs "$binary")" = arm64
 xcrun vtool -show-build "$binary" | tee "$check/platform.txt"
 grep -Eq 'platform[[:space:]]+IOS$' "$check/platform.txt" # IOSSIMULATOR would not match
 test "$(value CFBundleIdentifier)" = "$id"
-test "$(value CFBundleDisplayName)" = "$name"
+# iOS shows CFBundleName when there is no display name (Exact leaves out an identical one).
+test "$(value CFBundleDisplayName 2>/dev/null || value CFBundleName)" = "$name"
 test ! -e "$app/embedded.mobileprovision"
 echo "$name ($id), minimum iOS $(value MinimumOSVersion)"
 ls -l "$ipa"
