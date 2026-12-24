@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   ArrowLeft,
@@ -30,8 +31,9 @@ const TABS = [
 export function TopBar({ tab, counts, onTab, onBack }: Props) {
   const countFor = (id: Tab) =>
     id === 'changes' ? counts.changes : id === 'artifacts' ? counts.artifacts : counts.notes;
+  const insets = useSafeAreaInsets();
   return (
-    <View style={s.row}>
+    <View style={[s.row, { paddingTop: insets.top, height: 52 + insets.top }]}>
       <Pressable testID="back" accessibilityRole="button" onPress={onBack} style={s.iconBtn}>
         <ArrowLeft size={20} color={c.fg} strokeWidth={2} />
       </Pressable>

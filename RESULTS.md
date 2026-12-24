@@ -7,13 +7,16 @@ Exact 0.1.0 (`c91cb6c4`), Rune `42f91591`, Blood 0.0.19 (early pre-alpha).
 
 | | Web | Linux | iOS |
 | --- | --- | --- | --- |
-| **React Native** | **Works** | **Works**, native GTK 4 (community port) | Not tried here |
-| **Exact** | **Works** | **Partly works**, native GTK 4 (alpha): see-through bottom bar, Copy does not reach the clipboard | Not tried here |
-| **Rune** | **Works** (large: 7.4 MB gzipped wasm) | **Works**, native window | Not tried here |
-| **Blood** | **Partly works**: stand-in icons, unnamed buttons, needs app and host workarounds | **Works**, native GPU window (Vulkan) | Not tried: needs a Mac |
+| **React Native** | **Works** | **Works**, native GTK 4 (community port) | **Built**, not tried on a phone |
+| **Exact** | **Works** | **Partly works**, native GTK 4 (alpha): see-through bottom bar, Copy does not reach the clipboard | **Built**, not tried on a phone |
+| **Rune** | **Works** (large: 7.4 MB gzipped wasm) | **Works**, native window | **Built**, not tried on a phone |
+| **Blood** | **Partly works**: stand-in icons, unnamed buttons, needs app and host workarounds | **Works**, native GPU window (Vulkan) | **Built**, inbox seen in the Simulator, not tried on a phone |
 
 "Works" means the inbox and the diff render and that cell's checks pass. It does not mean the whole
 flow was driven by hand in that window: see "How far each cell was checked".
+
+On iOS, **Built** means a GitHub runner produced an unsigned arm64 device IPA. It says nothing about
+whether the app runs: see [iOS](#ios).
 
 ## Screenshots
 
@@ -150,13 +153,38 @@ draws its own widgets on the GPU. The app is about 1,100 lines of Blood.
 - Fonts are hard-coded to system fonts (patched).
 - Headless Chromium has no WebGPU, so only the Canvas 2D fallback was seen.
 
-**What iOS would need** (not built)
+## iOS
 
-- A Mac with Xcode. Blood builds `ios-arm64` and `ios-sim-arm64` only as static libraries.
-- App-side C exports (`blood_ios_open`, `_event`, `_snapshot`, `_close`) and their generated header.
-  Blood ships the UIKit side (`pkg/ui/ios/BloodViewController.m`, used with `mac/metal_mac.m`) but
-  no example of these exports.
-- An Xcode project that links them, bundles the fonts and signs the app.
+Built on 2026-12-23 and 24 by [`.github/workflows/ios.yml`](.github/workflows/ios.yml), on
+GitHub's standard macOS runners. No Mac of our own, no signing secrets.
+
+| Stack | How it is built | IPA | Job time |
+| --- | --- | --- | --- |
+| React Native | `expo prebuild`, CocoaPods, `xcodebuild` without signing | 10.5 MB | 11 min |
+| Exact | built from Exact's source with `exact-apple-tool build device core` | 3.1 MB | 22 min |
+| Rune | `cargo build` for the device, then Rune's own `scripts/ios-app` | 15.7 MB | 10 min |
+| Blood | a static library, linked with `clang` to Blood's UIKit host; no Xcode project | 0.9 MB | 7 min |
+
+Job times are single runs with whatever was cached. Waiting for a runner took longer than
+building: GitHub cancelled many macOS jobs, `xcode-27` most often, after 15 minutes without one.
+
+**Not checked:** nothing was run on a phone. Only Blood was launched at all (in the Simulator, inbox
+only). Taps, scrolling, typing with the keyboard up, Copy, safe areas and dark mode are all open for
+the other three, and everything past the inbox is open for Blood.
+
+- **React Native** adds `react-native-safe-area-context`, with a stand-in on Linux. The GTK packages
+  declare themselves Linux only, so the Mac install needs `npm ci --force`.
+- **Exact** cannot use a prebuilt host, because the clipboard grant needs its own link. Its plain
+  `build device` wants `prebuild device` first, every variant of the iOS library, which was still
+  compiling after 73 minutes; `core` builds only this app's. Safe areas come from CSS variables.
+  The home-screen name comes from the top-level `name` in `app.json`, not `app.name`.
+- **Rune** reads safe areas and the keyboard height in the view. The workflow adds one Info.plist
+  key so iOS dark mode does not draw a white status bar on the white app.
+- **Blood** needed the most work. It ships a UIKit host but no example of the four C functions that
+  host calls, so [`apps/blood/ios`](apps/blood/ios) has them, plus `main.m` and the Info.plist. The
+  host has no clipboard (one call is patched in) and its event route drops typed text, so typed text
+  replaces the note's draft whole: expect the cursor to be wrong. The keyboard stays up while the
+  composer is open and may cover it until you scroll. Fonts are the system's.
 
 ## Earlier results
 

@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   X,
 } from './Icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { c, font } from '../theme';
 import { shadow } from '../shadow';
 import type { NoteKind } from '../useReview';
@@ -30,8 +31,9 @@ export type PillProps = {
 
 // Floating bottom capsule. Three states: reading without notes, reading with notes, selected.
 export function BottomPill(p: PillProps) {
+  const insets = useSafeAreaInsets();
   return (
-    <View testID="pill" style={[s.pill, shadow(8, 28, 0.12)]}>
+    <View testID="pill" style={[s.pill, shadow(8, 28, 0.12), { bottom: 16 + insets.bottom }]}>
       {p.selection !== null ? (
         <SelectedBody {...p} selection={p.selection} />
       ) : (
@@ -134,7 +136,6 @@ const s = StyleSheet.create({
     position: 'absolute',
     left: 20,
     right: 20,
-    bottom: 16,
     height: 52,
     borderRadius: 26,
     backgroundColor: c.bg,

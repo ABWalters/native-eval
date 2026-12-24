@@ -8,6 +8,6 @@ Package {
         Dep { name: "ui.web" }
     ]
     // The web exports in web.blood.
-    ffi: Ffi { symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*", "read_copied", "copy_count"] }
+    ffi: Ffi { symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*", "read_copied", "copy_count", "blood_ios_*"] }
     batches: [Batch { name: "pocket", include: ["pkg/pocket/*.blood"] }]
 }

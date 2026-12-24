@@ -1,4 +1,4 @@
-# stack: react-native | exact | rune | blood    target: web | linux    (iOS is not set up yet)
+# stack: react-native | exact | rune | blood    target: web | linux    (iOS: .github/workflows/ios.yml)
 
 default:
     @just --list

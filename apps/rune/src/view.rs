@@ -15,16 +15,26 @@ const TOP_H: f32 = 52.0;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let p = pal();
+    // All zero on desktop and web: the notch, home bar and on-screen keyboard of a phone.
+    let [top, _, bottom, _] = cx.safe_area();
+    let keyboard = cx.keyboard_inset();
     if s.screen == Screen::Inbox {
-        return inbox_page(s, &p);
+        return col()
+            .w_full()
+            .h_full()
+            .pt(top)
+            .fill(p.bg)
+            .child(inbox_page(s, &p, bottom));
     }
     let (w, h) = cx.window_size();
     col()
         .w_full()
         .h_full()
         .fill(p.bg)
+        .pb(keyboard)
+        .child(el().w_full().h(top).fill(p.surface))
         .child(top_row(s, &p))
-        .child(body(s, &p, w, h))
+        .child(body(s, &p, w, h - top - keyboard, bottom_clearance(bottom, keyboard)))
         .child(copied_mirror(s))
 }
 
@@ -150,7 +160,13 @@ fn tab_segment(
     seg
 }
 
-fn body(s: &State, p: &Pal, w: f32, h: f32) -> El {
+/// With the keyboard up the page ends above it, so the home bar needs no room.
+fn bottom_clearance(home_bar: f32, keyboard: f32) -> f32 {
+    if keyboard > 0.0 { 0.0 } else { home_bar }
+}
+
+/// `h` is the height left for the top row and the page; `bottom` is the home bar to clear.
+fn body(s: &State, p: &Pal, w: f32, h: f32, bottom: f32) -> El {
     let mut area = el().w_full().grow(1.0).min_h(0.0);
     if s.tab == Tab::Changes {
         let page = col()
@@ -158,9 +174,9 @@ fn body(s: &State, p: &Pal, w: f32, h: f32) -> El {
             .w_full()
             .h_full()
             .scroll(ScrollSpec::default())
-            .child(changes_page(s, p));
+            .child(changes_page(s, p).pb(104.0 + bottom));
         let pill_w = PILL_W.min(w - 32.0);
-        let pill = float_pill(s, p, pill_w, (w - pill_w) / 2.0, h - TOP_H - 68.0);
+        let pill = float_pill(s, p, pill_w, (w - pill_w) / 2.0, h - TOP_H - 68.0 - bottom);
         area = area.child(page).child(pill);
     } else {
         area = area.child(placeholder(s.tab, p));

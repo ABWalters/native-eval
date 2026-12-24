@@ -16,8 +16,33 @@ just test <stack> <target>   # that cell's checks
 just shot <stack> <target>   # screenshots into harness/shots/
 ```
 
-`<stack>` is `react-native`, `exact`, `rune` or `blood`; `<target>` is `web` or `linux`. iOS is not set up
-yet.
+`<stack>` is `react-native`, `exact`, `rune` or `blood`; `<target>` is `web` or `linux`. iOS is built
+on GitHub Actions: see below.
+
+## iOS
+
+[`.github/workflows/ios.yml`](.github/workflows/ios.yml) builds one **unsigned** arm64 device IPA
+per stack, with no Mac of your own and no signing secrets. A push to a branch builds the stacks
+whose `apps/<stack>/` changed, or that the newest commit message names as `[ios:<stack>]` or
+`[ios:all]`. Once the workflow is on `main`, it can also be run by hand:
+
+```sh
+gh workflow run ios.yml -f stack=all
+gh run download <run-id> -n pr-<stack>-ipa
+```
+
+Sideload an IPA with [iloader](https://github.com/nab138/iloader), which signs it with your Apple
+account.
+
+| Stack | Name on the phone | Bundle id |
+| --- | --- | --- |
+| React Native | PR RN | `dev.abwalters.nativeeval.rn` |
+| Exact | PR Exact | `dev.abwalters.nativeeval.exact` |
+| Rune | PR Rune | `dev.abwalters.nativeeval.rune` |
+| Blood | PR Blood | `dev.abwalters.nativeeval.blood` |
+
+A free Apple account keeps at most **3 sideloaded apps** on a phone, so the four cannot be
+installed side by side. Its signatures also expire after 7 days.
 
 ## Layout
 

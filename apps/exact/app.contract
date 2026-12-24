@@ -243,10 +243,11 @@ component App:
     copied = false
   view:
     column(width="100%", height="100%", position="relative", background-color="page.bg",
-        font-family="font.ui", color="ink.fg"):
+        font-family="font.ui", color="ink.fg", interactive-widget="resizes-content"):
       if onInbox:
         column(testId="inbox", flex=1, min-height=0, overflow-y="auto",
-            padding="24px 12px 48px 12px", gap=20, background-color="page.bg"):
+            gap=20, background-color="page.bg",
+            padding="calc(24px + var(--exact-safe-area-inset-top)) 12px calc(48px + var(--exact-safe-area-inset-bottom))"):
           column(gap=12):
             text("// OPEN PULL REQUESTS", font-family="font.mono", font-size=11,
               line-height=1.3, letter-spacing="0.08em",
@@ -261,6 +262,8 @@ component App:
             for p in inboxPulls key=p.num:
               PullRow(pr=p, press=openPr)
       else:
+        view(height="var(--exact-safe-area-inset-top)", flex-shrink=0,
+            background-color="surface.header")
         row(height=52, padding="0 20px", gap=8, align-items="center",
             background-color="surface.header", flex-shrink=0):
           button(press=back, testId="back", aria-label="Back", border-width=0,
@@ -284,7 +287,7 @@ component App:
             text(tab == "overview" ? "Overview" : tab == "artifacts" ? "Artifacts" : "Notes",
               font-size=17, color="ink.muted")
         else:
-          column(flex=1, min-height=0, overflow-y="auto", padding="0 0 100px 0"):
+          column(flex=1, min-height=0, overflow-y="auto", padding="0 0 calc(100px + var(--exact-safe-area-inset-bottom)) 0"):
             column(padding="20px 20px 8px 20px", gap=6):
               text(`// #${pr.num} · ${pr.author} · ${pr.age}`, font-family="font.mono",
                 font-size=11, color="ink.faint")
@@ -322,7 +325,8 @@ component App:
               text(copiedText, testId="copied-text", position="absolute", width="1px",
                 height="1px", overflow="hidden", opacity=0)
         if tab == "changes" && !onInbox:
-          column(position="absolute", left=0, right=0, bottom=16, align-items="center"):
+          column(position="absolute", left=0, right=0, align-items="center",
+              bottom="calc(16px + var(--exact-safe-area-inset-bottom))"):
             Pill(selecting=selecting, label=selLabel, kind=pillKind, files=fileViewed,
               total=files.length, count=prNotes.length, copied=copied, setKind=setPillKind,
               clear=clearSel, compose=openComposer, copy=copyAll)
