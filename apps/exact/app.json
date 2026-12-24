@@ -1,6 +1,6 @@
 {
-  "name": "Pocket Review",
-  "short_name": "Pocket Review",
+  "name": "PR Exact",
+  "short_name": "PR Exact",
   "id": "dev.abwalters.nativeeval.exact",
   "start_url": "/",
   "display": "standalone",
