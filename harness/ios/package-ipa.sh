@@ -20,7 +20,10 @@ xcrun vtool -show-build "$binary" | tee "$check/platform.txt"
 grep -Eq 'platform[[:space:]]+IOS$' "$check/platform.txt" # IOSSIMULATOR would not match
 test "$(value CFBundleIdentifier)" = "$id"
 # iOS shows CFBundleName when there is no display name (Exact leaves out an identical one).
-test "$(value CFBundleDisplayName 2>/dev/null || value CFBundleName)" = "$name"
+# PlistBuddy prints its "Does Not Exist" on stdout, so go by its exit status.
+shown=$(value CFBundleDisplayName) || shown=$(value CFBundleName)
+echo "shown on the phone as: $shown"
+test "$shown" = "$name"
 test ! -e "$app/embedded.mobileprovision"
 echo "$name ($id), minimum iOS $(value MinimumOSVersion)"
 ls -l "$ipa"
