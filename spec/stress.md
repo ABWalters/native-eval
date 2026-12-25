@@ -44,15 +44,24 @@ value `t`.
 at 60 Hz, watches the compositor's frames and sends input through the Wayland virtual pointer and
 keyboard protocols.
 
+```sh
+harness/stress/run.py                          # every stack and scenario, 5 runs each
+harness/stress/run.py --scenario list rune     # one cell
+harness/stress/stack.sh run rune list          # open it on your own display and try it by hand
+```
+
+Scroll input is calibrated first: each toolkit scales it differently, so the harness measures how
+far the content moves and then sends what gives 6,000 px/s.
+
 | Number | Meaning |
 | --- | --- |
 | first rows | process launch to the first frame that shows row 0 (or the busy controls) |
 | frames/s | frames whose content changed, during 5 s of continuous scroll input at 120 Hz. 60 is the most there can be |
 | frame ms, gaps over 25 ms | the time between those frames. A gap over 25 ms means at least one missed frame |
 | blank frames | frames during the scroll with no row in them |
-| rows/s | how fast the content moved. Toolkits turn the same input into different distances, so read frames/s together with this |
+| px/s | how fast the content really moved. 6,000 is the aim; read frames/s together with it |
 | jump to end | releasing `End` to the first frame with the last row |
-| tap, key ms | sending the input to the first frame where the button or echo bar changed colour |
+| tap, key ms | sending the input to the first frame where the button or echo bar changed colour; `settled` is the first frame with the new colour, later if the stack fades it |
 | row updates/s | how often the 30 rows changed on screen. 30 is the aim |
 | memory | PSS of the process tree and `nvidia-smi` GPU memory, before and after |
 

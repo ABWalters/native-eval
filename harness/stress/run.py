@@ -6,6 +6,7 @@ usage: harness/stress/run.py [--runs N] [--out FILE] [--scenario S]... [stack ..
 Each stack is built by harness/stress/stack.sh. The desktop session is not touched.
 """
 import argparse
+import itertools
 import json
 import os
 import statistics
@@ -35,7 +36,14 @@ def ready(scenario):
     if scenario == "busy":
         return lambda f: scenarios.find(f, scenarios.ECHO) is not None
     x, total = scenarios.SWATCH_X[scenario], scenarios.ROWS[scenario]
-    return lambda f: 0 in scenarios.visible_rows(f, x, total)
+    return lambda f: scenarios.shows(f, x, total, 0)
+
+
+def tops(scenario):
+    """Where each row starts in the whole list, in pixels."""
+    rows = json.loads((base.CACHE / "stress-data" / f"{scenario}.json").read_text())
+    heights = (row.get("height", 19) for row in rows)
+    return list(itertools.accumulate(heights, initial=0))[:-1]
 
 
 def memory(process):
@@ -64,7 +72,7 @@ def run_once(desktop, stack, scenario, notch):
         if scenario == "busy":
             result.update(scenarios.busy(screen))
         else:
-            result["scroll"] = scenarios.scroll(screen, scenario, notch)
+            result["scroll"] = scenarios.scroll(screen, scenario, tops(scenario), notch)
             result["jump_to_end_ms"] = scenarios.jump_to_end(screen, scenario)
             screen.sleep(3)
         result["end_memory"] = memory(process)

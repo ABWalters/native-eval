@@ -13,7 +13,7 @@ SWATCH_X = {"list": 20, "diff": 3}
 FIELD, END = (0xFF, 0xEE, 0x88), (0xFF, 0x88, 0x00)
 BUTTON = ((0x00, 0x88, 0xFF), (0x00, 0xAA, 0x44))
 ECHO = ((0x88, 0x44, 0x00), (0x00, 0x44, 0x88))
-SCROLL_SECONDS, SCROLL_HZ, SCROLL_PIXELS = 5.0, 120, 16
+SCROLL_SECONDS, SCROLL_HZ, SCROLL_SPEED = 5.0, 120, 6000  # pixels per second
 TOP = 56  # rows start below the header
 
 
@@ -33,7 +33,7 @@ def decode(rgb):
 
 
 def visible_rows(frame, x, total):
-    """Indices of the rows whose swatch is on screen, top to bottom."""
+    """The rows whose swatch is on screen, top to bottom, as (index, y of the swatch's top)."""
     found, previous, run = [], None, 0
     for y in range(TOP, frame.height):
         rgb = frame.rgb(x, y)
@@ -41,9 +41,21 @@ def visible_rows(frame, x, total):
         previous = rgb
         if run == 4:
             index = decode(rgb)
-            if index is not None and index < total and index not in found:
-                found.append(index)
+            if index is not None and index < total and (not found or found[-1][0] != index):
+                found.append((index, y - 3))
     return found
+
+
+def shows(frame, x, total, row):
+    return any(index == row for index, _ in visible_rows(frame, x, total))
+
+
+def position(rows, tops):
+    """How far the list has scrolled, from a row that is wholly below the header."""
+    if not rows:
+        return None
+    index, y = rows[1] if len(rows) > 1 else rows[0]
+    return tops[index] - y
 
 
 def find(frame, colours, after=0):
@@ -107,25 +119,48 @@ def spread(values):
     }
 
 
-def scroll(screen, scenario, notch=False):
+def calibrate(screen, x, total, tops, notch):
+    """Content pixels moved per unit of scroll input: toolkits scale the same input differently."""
+    def here():
+        return position(visible_rows(screen.client.frame, x, total), tops)
+
+    before, sent = here(), 0.0
+    for _ in range(5):
+        for _ in range(4):
+            screen.client.wheel(4, notch)
+            sent += 4
+            screen.sleep(0.05)
+        screen.sleep(0.8)
+        if here() - before > 40:
+            break
+    moved = here() - before
+    if moved <= 0:
+        raise RuntimeError("scroll input did not move the list")
+    return moved / sent
+
+
+def scroll(screen, scenario, tops, notch=False):
     """Scrolls down fast for a few seconds and records what each frame showed."""
     x, total = SWATCH_X[scenario], ROWS[scenario]
+    screen.client.move(195, 400)
+    screen.sleep(0.3)
+    scale = calibrate(screen, x, total, tops, notch)
+    delta = SCROLL_SPEED / SCROLL_HZ / scale
     frames = []
 
     def record(frame):
-        content = bytes(frame.data[(TOP * frame.stride):])
-        frames.append((frame.stamp, visible_rows(frame, x, total), hash(content)))
+        content = bytes(frame.data[TOP * frame.stride:])
+        rows = visible_rows(frame, x, total)
+        frames.append((frame.stamp, position(rows, tops), hash(content)))
 
     record(screen.client.frame)
-    screen.client.move(195, 400)
-    screen.sleep(0.2)
     screen.on_frame = record
     start = time.monotonic()
     for tick in range(int(SCROLL_SECONDS * SCROLL_HZ)):
         due = start + tick / SCROLL_HZ
         while (left := due - time.monotonic()) > 0:
             screen.pump(left)
-        screen.client.wheel(SCROLL_PIXELS, notch)
+        screen.client.wheel(delta, notch)
         screen.pump(0)
     end = time.monotonic()
     screen.sleep(1.0)
@@ -134,13 +169,14 @@ def scroll(screen, scenario, notch=False):
     during = [f for f in frames if start <= f[0] <= end + 0.05]
     changed = [f for previous, f in zip([frames[0], *during], during) if f[2] != previous[2]]
     gaps = [1000 * (b[0] - a[0]) for a, b in zip(changed, changed[1:])]
-    last = next((rows for _, rows, _ in reversed(frames) if rows), [0])
+    seen = [p for _, p, _ in frames if p is not None]
     return {
         "frames_per_s": len(changed) / (end - start),
         "frame_ms": spread(gaps),
         "gaps_over_25ms": sum(g > 25 for g in gaps),
-        "blank_frames": sum(not rows for _, rows, _ in during),
-        "rows_per_s": (last[0] - (frames[0][1] or [0])[0]) / (end - start),
+        "blank_frames": sum(p is None for _, p, _ in during),
+        "px_per_s": (seen[-1] - seen[0]) / (end - start),
+        "px_per_input_unit": scale,
     }
 
 
@@ -155,28 +191,31 @@ def jump_to_end(screen, scenario):
     screen.sleep(0.03)
     sent = time.monotonic()
     screen.client.button(False)
-    frame = screen.wait(lambda f: total - 1 in visible_rows(f, x, total), 30)
+    frame = screen.wait(lambda f: shows(f, x, total, total - 1), 30)
     return None if frame is None else 1000 * (frame.stamp - sent)
 
 
 def flips(screen, point, colours, act, count):
-    """Delay from each input to the first frame in which `point` changed colour."""
-    delays, missed, jitter = [], 0, random.Random(4)
+    """Delay from each input to the first change of `point`, and to its new flat colour."""
+    first, settled, missed, jitter = [], [], 0, random.Random(4)
     for _ in range(count):
-        screen.sleep(0.1 + jitter.random() * 0.05)  # no fixed phase with the updates
-        current = screen.client.frame.rgb(*point)
-        other = colours[0] if near(current, colours[1]) else colours[1]
+        screen.sleep(0.45 + jitter.random() * 0.05)  # fades end; no fixed phase with updates
+        old = screen.client.frame.rgb(*point)
+        new = colours[0] if near(old, colours[1]) else colours[1]
         sent = time.monotonic()
         act()
-        frame = screen.wait(lambda f: near(f.rgb(*point), other), 2)
+        frame = screen.wait(lambda f: not near(f.rgb(*point), old, 2), 2)
         if frame is None:
             missed += 1
-        else:
-            delays.append(1000 * (frame.stamp - sent))
-    return {"ms": spread(delays), "missed": missed, "count": count}
+            continue
+        first.append(1000 * (frame.stamp - sent))
+        frame = screen.wait(lambda f: near(f.rgb(*point), new), 2)
+        if frame is not None:
+            settled.append(1000 * (frame.stamp - sent))
+    return {"ms": spread(first), "settled_ms": spread(settled), "missed": missed}
 
 
-def busy(screen, taps=60):
+def busy(screen, taps=40):
     client = screen.client
     frame = client.frame
     field, button = find(frame, [FIELD]), find(frame, BUTTON)
