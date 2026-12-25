@@ -21,3 +21,5 @@ cp "$here"/node_modules/@expo-google-fonts/inter/{400Regular,500Medium,600SemiBo
 
 CARGO_TARGET_DIR=$cache/rn-host/rune-target cargo build --release \
   --manifest-path "$here/rune/Cargo.toml"
+
+"$here/blood/build.sh"

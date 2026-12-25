@@ -1,0 +1,205 @@
+/// The scene as Blood's views. Boxes and text are painted marks, which lie under their group's
+/// children, so the frame is first flattened to a list in paint order and then built as layers of
+/// marks, with a group for each box that clips and for each field between them.
+namespace rnblood
+
+/// Something to draw, at window coordinates.
+pub enum Item {
+    Rect { at: ui.Rect, colour: i32, alpha: f32, radius: f32 }
+    Text { at: ui.Rect, colour: i32, alpha: f32, size: f32, face: u8, text: str }
+    Shadow { at: ui.Rect, colour: i32, alpha: f32, radius: f32, dy: f32, blur: f32, shade: i32 }
+    Field { at: ui.Rect, node: u64 }
+    Clip { at: ui.Rect, radius: f32 }
+    End
+}
+
+priv fn argb_alpha(c: i32) -> f32 { ((c >> 24) & 255).to_f32() / 255.0 }
+
+pub fn colour(c: i32, alpha: f32) -> ui.Color {
+    ui.Color.from_rgb((c & 0x00ffffff).to_u32(), argb_alpha(c) * alpha)
+}
+
+priv fn visible(c: i32) -> bool { ((c >> 24) & 255) != 0 }
+
+priv fn meet(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    let w = std.num.max(0.0, std.num.min(a.x + a.w, b.x + b.w) - x)
+    let h = std.num.max(0.0, std.num.min(a.y + a.h, b.y + b.h) - y)
+    ui.Rect.new(x, y, w, h)
+}
+
+priv fn borders(n: Node, x: f32, y: f32, alpha: f32, mut out: Vec<Item>) {
+    let b = n.border
+    let edges = [
+        ui.Rect.new(x, y, b.a, n.h),
+        ui.Rect.new(x, y, n.w, b.b),
+        ui.Rect.new(x + n.w - b.c, y, b.c, n.h),
+        ui.Rect.new(x, y + n.h - b.d, n.w, b.d),
+    ]
+    for i in 0u64..4u64 {
+        if edges[i].w > 0.0 && edges[i].h > 0.0 && visible(n.border_colour[i]) {
+            out.push(.Rect { at: edges[i], colour: n.border_colour[i], alpha, radius: 0.0 })
+        }
+    }
+}
+
+/// `left`, `top`: where the parent's children start, its scroll taken off.
+priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: f32, mut out: Vec<Item>) {
+    let .Some(i) = slot(s, tag) else { return }
+    if (s.nodes[i].flags & HIDDEN) != 0 { return }
+    let x = left + s.nodes[i].x
+    let y = top + s.nodes[i].y
+    let w = s.nodes[i].w
+    let h = s.nodes[i].h
+    // Boxes a scroll view or a clip does not show are not drawn.
+    if h > 0.0 && (x + w <= view.x || x >= view.x + view.w || y + h <= view.y || y >= view.y + view.h) { return }
+    let alpha = inherited * s.nodes[i].opacity
+    let at = ui.Rect.new(x, y, w, h)
+    let fill = s.nodes[i].fill
+    let shadow = s.nodes[i].shadow
+    let radius = s.nodes[i].radius
+    if visible(shadow) {
+        out.push(.Shadow { at, colour: fill, alpha, radius, dy: s.nodes[i].shadow_dy, blur: s.nodes[i].shadow_blur, shade: shadow })
+    } else if visible(fill) {
+        out.push(.Rect { at, colour: fill, alpha, radius })
+    }
+    borders(s.nodes[i], x, y, alpha, mut out)
+    for k in 0..s.nodes[i].segs.len() {
+        let sx = s.nodes[i].segs[k].x
+        let sy = s.nodes[i].segs[k].y
+        let line = ui.Rect.new(x + s.nodes[i].inset.a + sx, y + s.nodes[i].inset.b + sy, s.nodes[i].segs[k].w + 4.0, s.nodes[i].segs[k].h)
+        out.push(.Text { at: line, colour: s.nodes[i].segs[k].colour, alpha, size: s.nodes[i].segs[k].size, face: s.nodes[i].segs[k].face, text: s.nodes[i].segs[k].text.clone() })
+    }
+    if s.nodes[i].has_input { out.push(.Field { at, node: i }) }
+    let clips = (s.nodes[i].kind == KIND_SCROLL || (s.nodes[i].flags & CLIP) != 0) && s.nodes[i].children.len() > 0u64
+    let inner = if clips { meet(view, at) } else { view }
+    if clips { out.push(.Clip { at: inner, radius }) }
+    let cx = x - s.nodes[i].sx
+    let cy = y - s.nodes[i].sy
+    for k in 0..s.nodes[i].children.len() {
+        walk(s, s.nodes[i].children[k], cx, cy, inner, alpha, mut out)
+    }
+    if clips { out.push(.End) }
+}
+
+pub fn flatten(s: Scene, width: f32, height: f32) -> Vec<Item> {
+    let out: Vec<Item> = []
+    walk(s, s.root, 0.0, 0.0, ui.Rect.new(0.0, 0.0, width, height), 1.0, mut out)
+    out
+}
+
+priv fn fixed(pt: f32) -> ui.Sizing { ui.Sizing.Fixed { pt } }
+
+priv fn here(at: ui.Rect, origin: ui.Rect) -> ui.Rect { ui.Rect.new(at.x - origin.x, at.y - origin.y, at.w, at.h) }
+
+/// Padding that puts a child of a stack at `at` within the stack at `origin`.
+priv fn place(at: ui.Rect, origin: ui.Rect) -> ui.Box {
+    ui.Box { h: ui.Sizing.Fill, pad: ui.Insets { left: std.num.max(0.0, at.x - origin.x), top: std.num.max(0.0, at.y - origin.y), right: 0.0, bottom: 0.0 } }
+}
+
+priv fn paintable(items: Vec<Item>, i: u64) -> bool {
+    match items[i] {
+        .Rect { .. } => true
+        .Text { .. } => true
+        _ => false
+    }
+}
+
+priv fn paint(items: Vec<Item>, i: u64, origin: ui.Rect, mut v: ui.View<Msg>) {
+    match items[i] {
+        .Rect { at, colour: c, alpha, radius } => {
+            let _ = v.paint_rect(ui.PaintRect { at: here(at, origin), fill: colour(c, alpha), radius })
+        }
+        .Text { at, colour: c, alpha, size, face, text } => {
+            let _ = v.paint_text(text, ui.PaintText { at: here(at, origin), color: colour(c, alpha), font: ui.Font.sized(size, face) })
+        }
+        _ => ()
+    }
+}
+
+/// Builds the items from `from` up to the matching `End` into the open stack at `origin`, and
+/// returns the index after it.
+priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.View<Msg>) -> u64 {
+    let i = from
+    while i < items.len() {
+        if paintable(items, i) {
+            let layer = v.open_col_ix(i, ui.Box { h: ui.Sizing.Fill })
+            while i < items.len() && paintable(items, i) {
+                paint(items, i, origin, mut v)
+                i += 1u64
+            }
+            v.end(move layer)
+            continue
+        }
+        let index = i
+        i += 1u64
+        match items[index] {
+            .End => return i
+            .Clip { at, radius } => {
+                let wrap = v.open_col_ix(index, place(at, origin))
+                let style = v.style(ui.Style { clip_children: true, radius })
+                let clip = v.open_stack("clip", ui.Box { w: fixed(at.w), h: fixed(at.h), style })
+                i = build(s, items, i, at, mut v)
+                v.end(move clip)
+                v.end(move wrap)
+            }
+            .Shadow { at, colour: c, alpha, radius, dy, blur, shade } => {
+                let wrap = v.open_col_ix(index, place(at, origin))
+                let style = v.style(ui.Style { bg: .Some(colour(c, alpha)), radius, shadow_blur: blur, shadow_dy: dy, shadow_alpha: argb_alpha(shade) * alpha })
+                v.rect("shadow", ui.Box { w: fixed(at.w), h: fixed(at.h), style })
+                v.end(move wrap)
+            }
+            .Field { at, node } => {
+                let tag = s.nodes[node].tag
+                let wrap = v.open_col_ix(index, place(at, origin))
+                let pad = s.nodes[node].input_pad
+                let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(colour(s.nodes[node].ink, 1.0)), pad: ui.Insets { left: pad.a, top: pad.b, right: pad.c, bottom: pad.d } })
+                let spec = ui.FieldSpec { w: fixed(at.w), h: fixed(at.h), font: .Some(ui.Font.sized(s.nodes[node].input_size, s.nodes[node].input_face)), style }
+                v.field("field", s.nodes[node].placeholder, s.nodes[node].value, spec) { move text => .Typed { tag, text: move text } }
+                v.end(move wrap)
+            }
+            .Rect { .. } => ()
+            .Text { .. } => ()
+        }
+    }
+    i
+}
+
+pub fn draw(s: Scene, width: f32, height: f32, mut v: ui.View<Msg>) {
+    let items = flatten(s, width, height)
+    let window = ui.Rect.new(0.0, 0.0, width, height)
+    v.col("root", ui.Box { h: ui.Sizing.Fill }) { mut v =>
+        let stack = v.open_stack("frame", ui.Box { h: ui.Sizing.Fill })
+        let _ = build(s, items, 0u64, window, mut v)
+        v.end(move stack)
+        v.on_input { move e =>
+            match e.kind {
+                .Down { .. } => .Send(Msg.Pointer { phase: 0u64, x: e.x, y: e.y })
+                .Up { .. } => .Send(Msg.Pointer { phase: 1u64, x: e.x, y: e.y })
+                .Cancel => .Send(Msg.Pointer { phase: 2u64, x: e.x, y: e.y })
+                .Wheel { dx, dy, .. } => .Send(Msg.Wheel { x: e.x, y: e.y, dx, dy })
+                _ => .Pass
+            }
+        }
+    }
+}
+
+/// The topmost node at a point that takes the pointer.
+pub fn hit(s: Scene, tag: i32, left: f32, top: f32, x: f32, y: f32) -> Option<i32> {
+    let .Some(i) = slot(s, tag) else { return .None }
+    let flags = s.nodes[i].flags
+    if (flags & (HIDDEN | POINTER_NONE)) != 0 { return .None }
+    let ax = left + s.nodes[i].x
+    let ay = top + s.nodes[i].y
+    let inside = x >= ax && x < ax + s.nodes[i].w && y >= ay && y < ay + s.nodes[i].h
+    if !inside && (s.nodes[i].kind == KIND_SCROLL || (flags & CLIP) != 0) { return .None }
+    if (flags & POINTER_BOX_ONLY) == 0 {
+        let k = s.nodes[i].children.len()
+        while k > 0u64 {
+            k -= 1u64
+            if hit(s, s.nodes[i].children[k], ax - s.nodes[i].sx, ay - s.nodes[i].sy, x, y) is .Some(found) { return .Some(found) }
+        }
+    }
+    if inside && (flags & POINTER_BOX_NONE) == 0 { .Some(tag) } else { .None }
+}

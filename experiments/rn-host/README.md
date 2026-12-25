@@ -17,4 +17,31 @@ B=~/.cache/native-eval/rn-host
 RNHOST_RELOADS=100 RNHOST_READY="#00050" $B/build/rnhost $B/build/librn_null.so $B/bundles/list.hbc
 ```
 
-Needs Clang, CMake, Ninja and Node 22+.
+Needs Clang, CMake, Ninja, Node 22+, Rust, and `harness/setup-blood.sh` run with the same
+`NATIVE_EVAL_CACHE`.
+
+```sh
+# A screenshot in a private headless sway, then the stress screens under harness/stress's input.
+experiments/rn-host/shot.sh rune $B/bundles/list.hbc list.png
+experiments/rn-host/bench/drive.py rn-rune rn-blood rune blood
+```
+
+## The two drawing libraries
+
+Both use the toolkit's public UI API, unmodified, and load the same Inter and JetBrains Mono files.
+
+| | `rune/` | `blood/` |
+| --- | --- | --- |
+| Boxes | One absolutely placed element per view | Painted marks (`paint_rect`), layered between a group per clipping box and per field |
+| Text | Rune wraps coloured spans | Painted one line and colour at a time (`paint_text`), so wrapping and spans are the library's own |
+| Clicks | `on_press` on each pressable element | One `on_input` on the window and the library's own hit test |
+| Wake from another thread | `Waker` | `post_event`, because `watch_fd` is a stub on Linux |
+| Not drawn | Span backgrounds | Span backgrounds, emoji, italic, underline, per-corner radii |
+
+Things that cost time:
+
+- **Rune:** `on_pressing_change` only watches, and without `on_press` taps did nothing. Building every
+  mounted view halved the diff's frame rate, so both libraries skip what a scroll view does not show.
+- **Blood:** no absolute positioning in the view tree; a shared library exports only `@export`
+  functions, so a small forwarding library sits in front; `ui.app` with a watched descriptor redraws
+  on every turn on Linux, which doubled input latency until replaced.

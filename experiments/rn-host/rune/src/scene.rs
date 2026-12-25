@@ -48,7 +48,6 @@ pub struct Boxed {
 #[derive(Clone)]
 pub struct Run {
     pub colour: u32,
-    pub fill: u32,
     pub size: f32,
     pub line_height: f32,
     pub spacing: f32,
@@ -128,7 +127,6 @@ pub fn text_block(words: &[u32], blob: &[u8]) -> Text {
         text.content.push_str(string(blob, run[8], run[9]));
         text.runs.push(Run {
             colour: run[0],
-            fill: run[1],
             size: points(run[2]),
             line_height: points(run[3]),
             spacing: points(run[4]),

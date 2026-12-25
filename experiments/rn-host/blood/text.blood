@@ -1,0 +1,134 @@
+/// Text layout. Blood paints one line in one colour and font, so wrapping and coloured spans are
+/// done here: words are measured with the host's shaper, filled into lines, and painted run by run.
+namespace rnblood
+
+priv fn width_of(host: u64, text: str, size: f32, face: u8) -> f32 needs { ui.WindowHost } {
+    if text.len() == 0u64 { return 0.0 }
+    let none: [u8] = []
+    ui.WindowHost.measure_text(host, ui.engine.shell_bytes(text), size, face.to_u64(), none)
+}
+
+/// The end of the word that starts at `from`, with the spaces after it.
+priv fn word_end(text: str, from: u64) -> u64 {
+    let n = text.len()
+    let i = from
+    while i < n && text.byte(i) != ' ' && text.byte(i) != '\n' { i += 1u64 }
+    while i < n && text.byte(i) == ' ' { i += 1u64 }
+    i
+}
+
+priv fn without_spaces(text: str) -> u64 {
+    let n = text.len()
+    while n > 0u64 && text.byte(n - 1u64) == ' ' { n -= 1u64 }
+    n
+}
+
+/// Shifts the segments from `from` on, which are one line, to the alignment within `room`.
+priv fn align_line(mut segs: Vec<Seg>, from: u64, used: f32, room: f32, align: i32) {
+    if align == 0 || room <= 0.0 { return }
+    let by = if align == 1 { (room - used) / 2.0 } else { room - used }
+    for i in from..segs.len() { segs[i].x += by }
+}
+
+/// Lays `n`'s runs out in `room` points across (none when negative) into `segs`, and returns the
+/// size they take.
+pub fn layout(host: u64, n: Node, room: f32, mut segs: Vec<Seg>) -> (f32, f32) needs { ui.WindowHost } {
+    segs.truncate(0u64)
+    if n.runs.len() == 0u64 { return (0.0, 0.0) }
+    let size = n.runs[0u64].size
+    let lh = if n.runs[0u64].lh > 0.0 { n.runs[0u64].lh } else { size * 1.21 }
+    let lines = 1i32
+    let x = 0.0
+    let used = 0.0
+    let widest = 0.0
+    let first_of_line = 0u64
+    let full = false
+    for r in 0..n.runs.len() {
+        if full { break }
+        let size = n.runs[r].size
+        let face = n.runs[r].face
+        let colour = n.runs[r].colour
+        let text = n.runs[r].text.clone()
+        let start = 0u64
+        // The piece of this run on the current line that is not yet a segment.
+        let piece = 0u64
+        let piece_x = x
+        while start < text.len() {
+            let newline = text.byte(start) == '\n'
+            let end = if newline { start + 1u64 } else { word_end(text, start) }
+            let word = text[start..end].clone()
+            let visible = word[0u64..without_spaces(word)].clone()
+            let visible_w = if newline || room < 0.0 { 0.0 } else { width_of(host, visible, size, face) }
+            let wraps = newline || (room >= 0.0 && x > 0.0 && x + visible_w > room + 0.5)
+            if wraps {
+                if start > piece {
+                    let part = text[piece..start].clone()
+                    segs.push(Seg { x: piece_x, y: (lines - 1).to_f32() * lh, w: x - piece_x, h: lh, colour, size, face, text: move part })
+                }
+                align_line(mut segs, first_of_line, used, room, n.align)
+                if n.max_lines > 0 && lines >= n.max_lines {
+                    if n.ellipsize && segs.len() > 0u64 {
+                        let last = segs.len() - 1u64
+                        std.text.push(mut segs[last].text, "…")
+                    }
+                    full = true
+                    piece = text.len()
+                    break
+                }
+                first_of_line = segs.len()
+                lines += 1
+                x = 0.0
+                used = 0.0
+                piece_x = 0.0
+                piece = if newline { end } else { start }
+                if newline {
+                    start = end
+                    continue
+                }
+            }
+            let advance = width_of(host, word, size, face)
+            used = x + (if visible.len() == word.len() { advance } else { width_of(host, visible, size, face) })
+            widest = std.num.max(widest, used)
+            x += advance
+            start = end
+        }
+        if !full && piece < text.len() {
+            let part = text[piece..text.len()].clone()
+            segs.push(Seg { x: piece_x, y: (lines - 1).to_f32() * lh, w: x - piece_x, h: lh, colour, size, face, text: move part })
+        }
+    }
+    if !full { align_line(mut segs, first_of_line, used, room, n.align) }
+    (widest, lines.to_f32() * lh)
+}
+
+/// Lays out again the texts whose content or width changed.
+pub fn settle_text(host: u64, mut s: Scene) needs { ui.WindowHost } {
+    for k in 0..s.stale.len() {
+        if slot(s, s.stale[k]) is .Some(i) {
+            if !s.nodes[i].stale { continue }
+            s.nodes[i].stale = false
+            if s.nodes[i].runs.len() == 0u64 { continue }
+            let room = std.num.max(0.0, s.nodes[i].w - s.nodes[i].inset.a - s.nodes[i].inset.c)
+            let segs: Vec<Seg> = []
+            let _ = layout(host, s.nodes[i], room, mut segs)
+            s.nodes[i].segs = move segs
+        }
+    }
+    s.stale.truncate(0u64)
+}
+
+/// The size of a text block in `max_width` 64ths of a point (negative: unlimited), as 64ths: width
+/// in the high half, height in the low.
+@export("rn_blood_measure")
+pub fn measure(host: u64, words: [i32], blob: [u8], max_width: i64) -> u64 {
+    provide { ui.WindowHost } {
+        let n = Node {}
+        read_block(mut n, words, 0u64, blob)
+        let room = if max_width < 0i64 { -1.0 } else { max_width.to_f32() / 64.0 }
+        let segs: Vec<Seg> = []
+        let (w, h) = layout(host, n, room, mut segs)
+        let across = std.f32.ceil(w * 64.0).to_u64()
+        let down = std.f32.ceil(h * 64.0).to_u64()
+        (across << 32u64) | down
+    }
+}

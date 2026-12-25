@@ -32,4 +32,10 @@ app_pid=$!
 sleep "${SETTLE:-2}"
 [ $# -eq 0 ] || "${in_sway[@]}" "$@"
 "${in_sway[@]}" grim "$png"
-kill -0 "$app_pid" || { echo "the app exited" >&2; exit 1; }
+if ! kill -0 "$app_pid" 2>/dev/null; then
+  status=0
+  wait "$app_pid" || status=$?
+  app_pid=
+  echo "the app exited with status $status" >&2
+  exit "$status"
+fi

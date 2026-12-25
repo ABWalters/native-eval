@@ -1,0 +1,17 @@
+/// What `shim.c` does for the Blood side.
+namespace rnblood
+
+pub extern service Shim {
+    fn api() -> u64 = "rn_shim_api"
+    fn waiting() -> u64 = "rn_shim_waiting"
+    fn ready(host: u64) -> u64 = "rn_shim_ready"
+    fn drain() -> u64 = "rn_shim_drain"
+    fn pending() -> u64 = "rn_shim_pending"
+    fn take(mut words: [i32], mut blob: [u8]) -> u64 = "rn_shim_take"
+    fn quitting() -> u64 = "rn_shim_quitting"
+    fn clipboard_len() -> u64 = "rn_shim_clipboard_len"
+    fn clipboard_take(mut to: [u8]) -> u64 = "rn_shim_clipboard_take"
+    fn pointer(phase: u64, tag: u64, x: f32, y: f32) -> u64 = "rn_shim_pointer"
+    fn wheel(x: f32, y: f32, dx: f32, dy: f32) -> u64 = "rn_shim_wheel"
+    fn text(tag: u64, bytes: [u8]) -> u64 = "rn_shim_text"
+}
