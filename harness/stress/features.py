@@ -97,8 +97,15 @@ def main():
     isolate()
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
+    failed = False
     for stack in args.stacks:
-        print(stack, json.dumps(check(stack, args.shots)), flush=True)
+        # One stack that shows nothing must not hide the others' results.
+        try:
+            result = check(stack, args.shots)
+        except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+            result, failed = {"error": str(error)}, True
+        print(stack, json.dumps(result), flush=True)
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":
