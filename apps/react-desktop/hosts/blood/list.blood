@@ -1,0 +1,170 @@
+/// `FlatList`: `ui`'s virtual list scrolls natively, and React is asked for the rows around what
+/// shows (`shims/flat-list.tsx`). Rows React has not sent yet are blank space of the right height.
+namespace prblood
+
+/// The window's height, from which a list's is estimated until a pointer event tells it.
+const WINDOW_HEIGHT: f32 = 844.0
+
+/// One list's rows: heights, scroll position and the range last asked for.
+pub struct Rows {
+    id: u64
+    heights: Vec<f32>
+    view: f32
+    /// The height `ui` gave the list, once an event has carried it.
+    measured: Option<f32> = .None
+    list: ui.VList
+    asked_first: u64 = 0u64
+    asked_last: u64 = 0u64
+}
+
+/// What a list node shows this frame; the host adds it to React's tree.
+@derive(std.Json)
+pub struct Window {
+    first: u64
+    end: u64
+    anchor: u64
+    top: f32
+    count: u64
+    view: f32
+    /// Of rows `first..end`.
+    heights: Vec<f32>
+}
+
+fn vlist(heights: Vec<f32>, view: f32, offset: i64) -> ui.VList {
+    let units: Vec<i64> = []
+    let heads: Vec<bool> = []
+    for i in 0..heights.len() {
+        units.push(ui.engine.units(heights[i]))
+        heads.push(false)
+    }
+    let list = ui.VList.from(heights.len(), 0u64, units, heads, view, 0.0)
+    let _ = list.scroll_to(offset)
+    list
+}
+
+fn find(lists: Vec<Rows>, id: u64) -> Option<u64> {
+    for i in 0..lists.len() {
+        if lists[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+/// The rows of list `id` are these now. The scroll position is kept.
+pub fn set_heights(mut lists: Vec<Rows>, id: u64, heights: Vec<f32>) {
+    if find(lists, id) is .Some(i) {
+        let offset = lists[i].list.offset()
+        lists[i].list = vlist(heights.clone(), lists[i].view, offset)
+        lists[i].heights = heights.clone()
+        lists[i].asked_last = 0u64
+    } else {
+        let list = vlist(heights.clone(), WINDOW_HEIGHT, 0i64)
+        lists.push(Rows { id, heights: heights.clone(), view: WINDOW_HEIGHT, list })
+    }
+}
+
+/// React removed list `id`.
+pub fn drop_list(mut lists: Vec<Rows>, id: u64) {
+    if find(lists, id) is .Some(i) {
+        try { let _ = lists.remove(i)? } catch { std.NotFound {} => {} }
+    }
+}
+
+/// Scrolls list `id` to `y`, or to the end.
+pub fn scroll_list(mut lists: Vec<Rows>, id: u64, y: Option<f32>) {
+    if find(lists, id) is .Some(i) {
+        let _ = lists[i].list.scroll_to(ui.engine.units(y ?? 1000000000.0))
+    }
+}
+
+/// The wheel moved list `id` by `dy`, and `ui` gave it the height `view`.
+pub fn wheel_list(mut lists: Vec<Rows>, id: u64, dy: f32, view: f32) {
+    if find(lists, id) is .Some(i) {
+        lists[i].measured = .Some(view)
+        fit(mut lists[i], view)
+        let _ = lists[i].list.scroll_by(dy)
+    }
+}
+
+fn fit(mut rows: Rows, view: f32) {
+    if rows.view == view { return }
+    let offset = rows.list.offset()
+    rows.view = view
+    rows.list = vlist(rows.heights.clone(), view, offset)
+}
+
+/// Gives each list in the tree what it shows, and writes to `out` what more it needs from React.
+/// `height` is the room `n` has.
+pub fn place(mut n: Node, mut lists: Vec<Rows>, height: f32, mut out: std.bytes.Bytes) {
+    if n.props.list is .Some(sent) {
+        if find(lists, n.id) is .Some(i) {
+            let view = lists[i].measured ?? height
+            fit(mut lists[i], view)
+            let at = lists[i].list.shown()
+            let heights: Vec<f32> = []
+            for row in at.first..at.end {
+                heights.push(lists[i].heights[row])
+            }
+            n.window = .Some(Window { first: at.first, end: at.end, anchor: at.anchor, top: at.top, count: at.count, view, heights })
+            ask(mut lists[i], at.first, at.end, sent.first, sent.first + n.children.len(), mut out)
+        }
+        return
+    }
+    // What the column's fixed children leave is for the others.
+    let fixed: f32 = 0.0
+    if n.kind != "row" {
+        for i in 0..n.children.len() {
+            fixed += n.children[i].props.h ?? 0.0
+        }
+    }
+    let room = std.num.max(0.0, height - fixed)
+    for i in 0..n.children.len() {
+        let child = n.children[i].props.h ?? room
+        place(mut n.children[i], mut lists, child, mut out)
+    }
+}
+
+/// Asks for a screenful of rows either side once less than half a screenful is left on one side.
+fn ask(mut rows: Rows, first: u64, end: u64, have_first: u64, have_end: u64, mut out: std.bytes.Bytes) {
+    let count = rows.list.len()
+    let margin = end - first + 5u64
+    let low = if first > margin / 2u64 { first - margin / 2u64 } else { 0u64 }
+    let high = std.num.min(count, end + margin / 2u64)
+    if low >= have_first && high <= have_end { return }
+    let want_first = if first > margin { first - margin } else { 0u64 }
+    let want_last = std.num.min(count, end + margin)
+    if want_first == rows.asked_first && want_last == rows.asked_last { return }
+    rows.asked_first = want_first
+    rows.asked_last = want_last
+    out.push_str("{\"type\":\"range\",\"id\":")
+    out.push_u64(rows.id)
+    out.push_str(",\"first\":")
+    out.push_u64(want_first)
+    out.push_str(",\"last\":")
+    out.push_u64(want_last)
+    out.push_str("}\n")
+}
+
+/// The list node: `n.children` are React's rows from `sent_first` on.
+pub fn draw_list(mut v: ui.View<Msg>, n: Node, window: Window, sent_first: u64, box: ui.Box, c: Ctx) {
+    let id = n.id
+    v.col_ix(n.id, ui.Box { pad: ui.Insets.unset(), gap: 0.0, ..box }) { mut v =>
+        let at = ui.ListAt { first: window.first, end: window.end, anchor: window.anchor, top: window.top, sticky: Option.None, count: window.count }
+        let group = v.open_list("list", ui.Box { h: ui.Sizing.Fill }, at)
+        for i in window.first..window.end {
+            if i >= sent_first && i - sent_first < n.children.len() {
+                draw_node(mut v, n.children[i - sent_first], c)
+            } else {
+                // Real ids, and those made from them, stay below this offset.
+                let height = ui.Sizing.Fixed { pt: window.heights[i - window.first] }
+                v.col_ix(5000000000u64 + i, ui.Box { h: height }) { mut v => }
+            }
+        }
+        v.end(move group)
+        v.on_input { move e =>
+            match e.kind {
+                .Wheel { dy, .. } if !e.mods.shift => .Send(Msg.Scroll { id, dy, view: e.rect.h })
+                _ => if e.rect.h == window.view { .Pass } else { .Send(Msg.Scroll { id, dy: 0.0, view: e.rect.h }) }
+            }
+        }
+    }
+}

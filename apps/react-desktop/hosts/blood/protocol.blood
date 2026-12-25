@@ -3,10 +3,21 @@
 namespace prblood
 
 @derive(std.Json)
-pub struct Command { tree: Option<Node>, clipboard: Option<str> }
+pub struct Command {
+    tree: Option<Node>
+    clipboard: Option<str>
+    cmd: Option<str>
+    id: Option<u64>
+    heights: Option<Vec<f32>>
+    y: Option<f32>
+}
+
+/// A list node's rows: `children` start at row `first`.
+@derive(std.Json, Copy)
+pub struct ListProps { first: u64 }
 
 @derive(std.Json)
-pub struct Node { id: u64, kind: str, props: Props, children: Vec<Node> = [] }
+pub struct Node { id: u64, kind: str, props: Props, children: Vec<Node> = [], window: Option<Window> = .None }
 
 @derive(std.Json)
 pub struct Span { text: str, color: Option<str>, fill: Option<str> }
@@ -85,4 +96,5 @@ pub struct Props {
     shadow_alpha: Option<f32>
     shadow_blur: Option<f32>
     shadow_dy: Option<f32>
+    list: Option<ListProps>
 }

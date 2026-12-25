@@ -2,7 +2,7 @@
 /// passed down, because text is wrapped here.
 namespace prblood
 
-pub enum Msg { Press { id: u64 }, Typed { id: u64, text: str }, Pan { by: i64 }, Input, Quit }
+pub enum Msg { Press { id: u64 }, Typed { id: u64, text: str }, Pan { by: i64 }, Scroll { id: u64, dy: f32, view: f32 }, Input, Quit }
 
 /// Where a node sits: the room it has, its parent's direction, and the sideways pan.
 @derive(Copy)
@@ -233,6 +233,8 @@ fn draw_container(mut v: ui.View<Msg>, n: Node, c: Ctx) {
         v.col_ix(n.id, ui.Box { h: ui.Sizing.Fixed { pt: 0.0 }, style }) { mut v =>
             draw_children(mut v, n, Ctx { stretch: true, ..inner }, false)
         }
+    } else if n.window is .Some(window) && p.list is .Some(sent) {
+        draw_list(mut v, n, window, sent.first, box, inner)
     } else if (p.scroll ?? "") == "vertical" {
         v.scroll("s${n.id}", ui.Box { h: ui.Sizing.Fill, style }) { mut v =>
             draw_children(mut v, n, inner, false)
