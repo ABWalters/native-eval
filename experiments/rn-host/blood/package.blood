@@ -1,0 +1,13 @@
+// build.sh copies this package into a workspace beside Blood's own `ui` packages.
+Package {
+    name: "rnblood"
+    ffi: .Some { value: Ffi {
+        symbols: ["rn_*"]
+        linux: Link { c_sources: ["shim.c"], include_dirs: ["."] }
+    } }
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+    ]
+    batches: [Batch { name: "rnblood", include: ["pkg/rnblood/*.blood"] }]
+}

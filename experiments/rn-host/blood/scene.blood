@@ -1,0 +1,231 @@
+/// The host's ops (`host/backend.h`) kept as nodes.
+namespace rnblood
+
+const KIND_SCROLL: i32 = 2
+const CLIP: i32 = 1
+const POINTER_NONE: i32 = 2
+const POINTER_BOX_NONE: i32 = 4
+const POINTER_BOX_ONLY: i32 = 8
+const HIDDEN: i32 = 16
+
+/// Face slots of the app's fonts: Inter 400 to 700, then JetBrains Mono 400 and 500.
+pub const FACE_APP: u8 = 16u8
+
+@derive(Copy)
+pub struct Box4 { a: f32 = 0.0, b: f32 = 0.0, c: f32 = 0.0, d: f32 = 0.0 }
+
+pub struct Run { colour: i32, size: f32, lh: f32, face: u8, text: str }
+
+/// A piece of one line in one colour and font, relative to its node.
+pub struct Seg { x: f32, y: f32, w: f32, h: f32, colour: i32, size: f32, face: u8, text: str }
+
+pub struct Node {
+    tag: i32 = 0
+    kind: i32 = 0
+    x: f32 = 0.0
+    y: f32 = 0.0
+    w: f32 = 0.0
+    h: f32 = 0.0
+    flags: i32 = 0
+    fill: i32 = 0
+    opacity: f32 = 1.0
+    radius: f32 = 0.0
+    border: Box4 = Box4 {}
+    border_colour: [i32; 4] = [0, 0, 0, 0]
+    shadow: i32 = 0
+    shadow_dy: f32 = 0.0
+    shadow_blur: f32 = 0.0
+    sx: f32 = 0.0
+    sy: f32 = 0.0
+    children: Vec<i32> = []
+    align: i32 = 0
+    max_lines: i32 = 0
+    ellipsize: bool = false
+    inset: Box4 = Box4 {}
+    runs: Vec<Run> = []
+    segs: Vec<Seg> = []
+    stale: bool = false
+    has_input: bool = false
+    value: str = ""
+    serial: i32 = 0
+    placeholder: str = ""
+    ink: i32 = 0
+    input_size: f32 = 14.0
+    input_face: u8 = 16u8
+    input_pad: Box4 = Box4 {}
+    placeholder_colour: i32 = 0
+    multiline: bool = false
+    /// The height of the laid-out text, for the caret of a multi-line field.
+    text_h: f32 = 0.0
+}
+
+pub struct Scene {
+    nodes: Vec<Node> = []
+    slots: std.Map<i32, u64> = std.Map.new<i32, u64>()
+    free: Vec<u64> = []
+    stale: Vec<i32> = []
+    root: i32 = 0
+    /// The multi-line field that has the keyboard, or 0.
+    focus: i32 = 0
+}
+
+pub fn slot(s: Scene, tag: i32) -> Option<u64> {
+    try { Option<u64>.Some(s.slots.get(tag)?) } catch { std.NotFound {} => .None }
+}
+
+priv fn points(word: i32) -> f32 { word.to_f32() / 64.0 }
+
+priv fn four(w: [i32], at: u64) -> Box4 {
+    Box4 { a: points(w[at]), b: points(w[at + 1u64]), c: points(w[at + 2u64]), d: points(w[at + 3u64]) }
+}
+
+priv fn string(blob: [u8], offset: i32, len: i32) -> str {
+    let from = std.num.max(0i32, offset).to_u64()
+    let to = from + std.num.max(0i32, len).to_u64()
+    if to > blob.len { return "" }
+    std.text.from_utf8_lossy(blob[from..to])
+}
+
+priv fn face(weight: i32, mono: bool) -> u8 {
+    if mono { return if weight <= 450 { FACE_APP + 4u8 } else { FACE_APP + 5u8 } }
+    if weight <= 450 { FACE_APP } else if weight <= 550 { FACE_APP + 1u8 } else if weight <= 650 { FACE_APP + 2u8 } else { FACE_APP + 3u8 }
+}
+
+/// The text block of a TEXT op or of `measure`, starting at `at`, put into `n`.
+pub fn read_block(mut n: Node, w: [i32], at: u64, blob: [u8]) {
+    n.align = w[at]
+    n.max_lines = w[at + 1u64]
+    n.ellipsize = w[at + 2u64] != 0
+    n.inset = four(w, at + 3u64)
+    n.runs.truncate(0u64)
+    let count = std.num.max(0i32, w[at + 7u64]).to_u64()
+    for k in 0..count {
+        let r = at + 8u64 + k * 10u64
+        if r + 10u64 > w.len { break }
+        n.runs.push(Run {
+            colour: w[r], size: points(w[r + 2u64]), lh: points(w[r + 3u64]),
+            face: face(w[r + 5u64], w[r + 6u64] == 1),
+            text: string(blob, w[r + 8u64], w[r + 9u64]),
+        })
+    }
+}
+
+priv fn read_node(mut n: Node, w: [i32]) {
+    n.x = points(w[1u64])
+    n.y = points(w[2u64])
+    let width = points(w[3u64])
+    if n.w != width { n.stale = true }
+    n.w = width
+    n.h = points(w[4u64])
+    n.flags = w[5u64]
+    n.fill = w[6u64]
+    n.opacity = w[7u64].to_f32() / 1000.0
+    n.radius = points(w[8u64])
+    n.border = four(w, 12u64)
+    n.border_colour = [w[16u64], w[17u64], w[18u64], w[19u64]]
+    n.shadow = w[20u64]
+    n.shadow_dy = points(w[22u64])
+    n.shadow_blur = points(w[23u64])
+}
+
+priv fn read_input(mut n: Node, w: [i32], blob: [u8]) {
+    let serial = w[15u64]
+    if !n.has_input || n.serial != serial { n.value = string(blob, w[1u64], w[2u64]) }
+    n.has_input = true
+    n.serial = serial
+    n.placeholder = string(blob, w[3u64], w[4u64])
+    n.placeholder_colour = w[5u64]
+    n.multiline = (w[10u64] & 1) != 0
+    n.ink = w[6u64]
+    n.input_size = points(w[7u64])
+    n.input_face = face(w[8u64], w[9u64] == 1)
+    n.input_pad = four(w, 11u64)
+    if n.multiline { field_text(mut n) }
+}
+
+/// Blood's `ui.app` has no route from the keyboard to its multi-line editor, so a multi-line field
+/// is drawn here as a text node: this gives it its run.
+pub fn field_text(mut n: Node) {
+    let empty = n.value.len() == 0u64
+    let text = if empty { n.placeholder.clone() } else { n.value.clone() }
+    n.runs.truncate(0u64)
+    n.runs.push(Run { colour: if empty { n.placeholder_colour } else { n.ink }, size: n.input_size, lh: 0.0, face: n.input_face, text: move text })
+    n.inset = n.input_pad
+    n.stale = true
+}
+
+priv fn create(mut s: Scene, tag: i32, kind: i32) {
+    let node = Node { tag, kind }
+    if slot(s, tag) is .Some(i) {
+        s.nodes[i] = move node
+        return
+    }
+    let i = s.nodes.len()
+    if s.free.len() > 0u64 {
+        i = s.free[s.free.len() - 1u64]
+        s.free.truncate(s.free.len() - 1u64)
+        s.nodes[i] = move node
+    } else {
+        s.nodes.push(move node)
+    }
+    s.slots.insert(tag, i)
+}
+
+priv fn remove_child(mut n: Node, tag: i32) {
+    let kept: Vec<i32> = []
+    for i in 0..n.children.len() {
+        if n.children[i] != tag { kept.push(n.children[i]) }
+    }
+    n.children = move kept
+}
+
+priv fn insert_child(mut n: Node, tag: i32, index: u64) {
+    let out: Vec<i32> = []
+    for i in 0..n.children.len() {
+        if i == index { out.push(tag) }
+        out.push(n.children[i])
+    }
+    if index >= n.children.len() { out.push(tag) }
+    n.children = move out
+}
+
+pub fn apply(mut s: Scene, words: [i32], blob: [u8]) {
+    let at = 0u64
+    while at + 2u64 <= words.len {
+        let op = words[at]
+        let len = std.num.max(0i32, words[at + 1u64]).to_u64()
+        if len < 2u64 || at + len > words.len { break }
+        let w = words[at + 2u64..at + len]
+        at += len
+        if op == 11 {
+            s = Scene {}
+        } else if op == 9 {
+            s.root = w[0u64]
+        } else if op == 1 {
+            create(mut s, w[0u64], w[1u64])
+        } else if slot(s, w[0u64]) is .Some(i) {
+            if op == 2 {
+                let _ = s.slots.remove(w[0u64])
+                s.nodes[i] = Node {}
+                s.free.push(i)
+            } else if op == 3 {
+                insert_child(mut s.nodes[i], w[1u64], std.num.max(0i32, w[2u64]).to_u64())
+            } else if op == 4 {
+                remove_child(mut s.nodes[i], w[1u64])
+            } else if op == 5 {
+                read_node(mut s.nodes[i], w)
+                if s.nodes[i].stale { s.stale.push(w[0u64]) }
+            } else if op == 6 {
+                read_block(mut s.nodes[i], w, 1u64, blob)
+                s.nodes[i].stale = true
+                s.stale.push(w[0u64])
+            } else if op == 7 {
+                read_input(mut s.nodes[i], w, blob)
+                if s.nodes[i].stale { s.stale.push(w[0u64]) }
+            } else if op == 8 {
+                s.nodes[i].sx = points(w[1u64])
+                s.nodes[i].sy = points(w[2u64])
+            }
+        }
+    }
+}

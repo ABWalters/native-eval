@@ -1,0 +1,156 @@
+/// The window loop: a `ui.app` window that an event from the host's thread wakes.
+namespace rnblood
+
+pub struct State {
+    scene: Scene
+    width: f32
+    height: f32
+    host: u64 = 0u64
+    /// The node the pointer went down on.
+    pressed: i32 = 0
+}
+
+pub enum Msg {
+    Pump
+    Pointer { phase: u64, x: f32, y: f32 }
+    Wheel { x: f32, y: f32, dx: f32, dy: f32 }
+    Typed { tag: i32, text: str }
+    /// The three of a multi-line field, which this library edits itself.
+    Focus { tag: i32 }
+    Insert { tag: i32, text: str }
+    Erase { tag: i32 }
+}
+
+/// Carries out what the host queued while it was called.
+priv fn take(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost } {
+    let _ = Shim.applying(1u64)
+    loop {
+        let sizes = Shim.pending()
+        if sizes == 0u64 { break }
+        let nwords = sizes >> 32u64
+        let nbytes = sizes & 0xffffffffu64
+        let words: buf<i32> = std.buf.filled<i32>(std.num.max(1u64, nwords), 0)
+        let blob: buf<u8> = std.buf.filled<u8>(std.num.max(1u64, nbytes), 0u8)
+        {
+            let w: [i32] = std.buf.slice_mut<i32>(mut words, 0u64, nwords)
+            let b: [u8] = std.buf.slice_u8_mut(mut blob, 0u64, nbytes)
+            let _ = Shim.take(mut w, mut b)
+        }
+        apply(mut s.scene, std.buf.slice<i32>(words, 0u64, nwords), std.buf.slice<u8>(blob, 0u64, nbytes))
+    }
+    settle_text(s.host, mut s.scene)
+    let _ = Shim.applying(0u64)
+    let len = Shim.clipboard_len()
+    if len > 0u64 {
+        let text: buf<u8> = std.buf.filled<u8>(len, 0u8)
+        {
+            let t: [u8] = std.buf.slice_u8_mut(mut text, 0u64, len - 1u64)
+            let _ = Shim.clipboard_take(mut t)
+        }
+        let copied = std.text.from_utf8_lossy(std.buf.slice<u8>(text, 0u64, len - 1u64))
+        let _ = ui.engine.host_clipboard_write(s.host, copied)
+    }
+    if Shim.quitting() != 0u64 { cmds.quit() }
+}
+
+/// Puts a multi-line field's new value on screen and tells the host.
+priv fn edited(mut s: State, tag: i32, i: u64) needs { Shim } {
+    field_text(mut s.scene.nodes[i])
+    s.scene.stale.push(tag)
+    let _ = Shim.text(tag.to_u64(), ui.engine.shell_bytes(s.scene.nodes[i].value))
+}
+
+priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost } {
+    match move msg {
+        .Pump => { let _ = Shim.drain() }
+        .Pointer { phase, x, y } => {
+            if phase == 0u64 {
+                s.scene.focus = 0
+                s.pressed = if hit(s.scene, s.scene.root, 0.0, 0.0, x, y) is .Some(tag) { tag } else { 0 }
+            }
+            if s.pressed != 0 {
+                let _ = Shim.pointer(phase, s.pressed.to_u64(), x, y)
+            }
+        }
+        .Wheel { x, y, dx, dy } => { let _ = Shim.wheel(x, y, dx, dy) }
+        .Focus { tag } => s.scene.focus = tag
+        .Insert { tag, text } => {
+            if slot(s.scene, tag) is .Some(i) {
+                std.text.push(mut s.scene.nodes[i].value, text)
+                edited(mut s, tag, i)
+            }
+        }
+        .Erase { tag } => {
+            if slot(s.scene, tag) is .Some(i) {
+                let value = s.scene.nodes[i].value.clone()
+                let n = value.len()
+                if n > 0u64 {
+                    n -= 1u64
+                    // Back over the continuation bytes of a UTF-8 character.
+                    while n > 0u64 && (value.byte(n) & 0xC0u8) == 0x80u8 { n -= 1u64 }
+                    s.scene.nodes[i].value = value[0u64..n].clone()
+                    edited(mut s, tag, i)
+                }
+            }
+        }
+        .Typed { tag, text } => {
+            if slot(s.scene, tag) is .Some(i) { s.scene.nodes[i].value = text.clone() }
+            let _ = Shim.text(tag.to_u64(), ui.engine.shell_bytes(text))
+        }
+    }
+    take(mut s, mut cmds)
+}
+
+priv fn fonts(mut r: ui.app.Runner<ui.app.Main, Msg>, dir: str) needs { ui.WindowHost } {
+    let names = ["Inter_400Regular", "Inter_500Medium", "Inter_600SemiBold", "Inter_700Bold", "JetBrainsMono_400Regular", "JetBrainsMono_500Medium"]
+    for i in 0u64..6u64 {
+        r.font(FACE_APP + i.to_u8(), "$dir/${names[i]}.ttf")
+    }
+}
+
+@export("rn_blood_run")
+pub fn run(width: u64, height: u64) -> u64 {
+    provide { std.sys.Host, ui.WindowHost, Shim } {
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        let dir = std.sys.Env.var("RNHOST_FONTS") ?? ""
+        fonts(mut r, dir)
+        let w = width.to_f32()
+        let h = height.to_f32()
+        let state = State { scene: Scene {}, width: w, height: h }
+        loop {
+            let more = r.next(
+                mut state,
+                { s, mut sh =>
+                    sh.window(ui.app.MAIN, "rnhost", s.width, s.height)
+                },
+                { _, s, mut v => draw(s.scene, s.width, s.height, mut v) },
+                update,
+            )
+            if !more { break }
+            if r.open_error_count() > 0u64 { return 2u64 }
+            if state.host == 0u64 {
+                state.host = r.window_handle(ui.app.MAIN)
+                if state.host != 0u64 {
+                    let _ = Shim.ready(state.host)
+                    r.wake_now()
+                }
+            }
+            if state.host != 0u64 && Shim.waiting() != 0u64 {
+                let _ = r.send(mut state, ui.app.MAIN, Msg.Pump, update)
+            }
+        }
+        0u64
+    }
+}
+
+@export("rn_blood_api")
+pub fn api() -> u64 {
+    provide { Shim } { Shim.api() }
+}
+
+/// Ends a wait in the window loop, from any thread. The loop ignores the event itself.
+@export("rn_blood_poke")
+pub fn poke(host: u64) -> u64 {
+    provide { ui.WindowHost } { ui.WindowHost.post_event(host, 9u64, 0u64, 0i64, 0i64) }
+}

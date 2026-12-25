@@ -1,0 +1,18 @@
+{
+  "name": "rn-host",
+  "private": true,
+  "version": "0.0.0",
+  "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
+    "react": "19.3.0",
+    "react-native": "0.89.1"
+  },
+  "devDependencies": {
+    "@react-native-community/cli": "^21.1.2",
+    "@react-native-community/cli-platform-ios": "^21.1.2",
+    "@react-native/babel-preset": "0.89.1",
+    "@react-native/community-cli-plugin": "^0.89.1",
+    "@react-native/metro-config": "0.89.1"
+  }
+}
