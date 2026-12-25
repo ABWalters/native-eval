@@ -24,7 +24,8 @@ export function Diff() {
           <Text style={[code, { width: 44, color: '#a3a3a3', textAlign: 'right', marginRight: 8 }]}>
             {row.i + 1}
           </Text>
-          <Text numberOfLines={1} style={[code, spaces]}>
+          {/* The outer colour is for hosts that draw one colour per text. */}
+          <Text numberOfLines={1} style={[code, spaces, { color: ink[''] }]}>
             {row.spans.map(([kind, text], i) => (
               <Text key={i} style={{ color: ink[kind] }}>{text}</Text>
             ))}
