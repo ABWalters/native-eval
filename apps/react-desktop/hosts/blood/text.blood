@@ -1,0 +1,218 @@
+/// Text and code. `ui` has no rich text or line height, so coloured code is wrapped, or panned
+/// sideways, as monospace columns, and paragraphs are broken into lines here.
+namespace prblood
+
+// `ui` loads our files only into its user face slots (`main.blood`).
+const REGULAR: u8 = 16u8
+const MEDIUM: u8 = 17u8
+const SEMIBOLD: u8 = 18u8
+const BOLD: u8 = 19u8
+const MONO: u8 = 20u8
+
+fn font(p: Props) -> ui.Font {
+    let weight = p.font_weight ?? 400.0
+    let face = if p.mono ?? false {
+        MONO
+    } else if weight >= 700.0 {
+        BOLD
+    } else if weight >= 600.0 {
+        SEMIBOLD
+    } else if weight >= 500.0 {
+        MEDIUM
+    } else {
+        REGULAR
+    }
+    let align = if p.text_align is .Some(a) && a == "center" {
+        ui.TextAlign.Center
+    } else if p.text_align is .Some(a) && a == "end" {
+        ui.TextAlign.Right
+    } else {
+        ui.TextAlign.Left
+    }
+    ui.Font.aligned(p.font_size ?? 13.0, face, align)
+}
+
+/// The byte offsets where each further visual line of `text` starts: after the last space that
+/// fits in `columns`, or mid-word when a word is longer than that.
+fn breaks(text: str, columns: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let used = 0u64
+    let space = 0u64
+    let after = 0u64
+    let at = 0u64
+    for c in text.chars() {
+        let size: u64 = if c < 128u32 { 1u64 } else if c < 2048u32 { 2u64 } else if c < 65536u32 { 3u64 } else { 4u64 }
+        if c == '\n' {
+            out.push(at + size)
+            used = 0u64
+            space = 0u64
+        } else {
+            if used == columns && c != ' ' {
+                let cut = if space > 0u64 { space } else { at }
+                out.push(cut)
+                used = if space > 0u64 { after } else { 0u64 }
+                space = 0u64
+            }
+            if used < columns { used += 1u64 }
+            if c == ' ' {
+                space = at + size
+                after = 0u64
+            } else {
+                after += 1u64
+            }
+        }
+        at += size
+    }
+    out
+}
+
+/// Cuts spans into visual lines of `columns` characters, or one line that skips `skip`.
+fn lines(spans: Vec<Span>, columns: u64, skip: u64) -> Vec<Vec<Piece>> {
+    let joined = std.bytes.Bytes.new()
+    for span in spans { joined.push_str(span.text) }
+    let starts = breaks(std.text.from_utf8_lossy(joined.view_of()), columns)
+    let next = 0u64
+    let out: Vec<Vec<Piece>> = []
+    let line: Vec<Piece> = []
+    let skipped = 0u64
+    let base = 0u64
+    for span in spans {
+        let from = 0u64
+        let at = 0u64
+        let symbol = false
+        for c in span.text.chars() {
+            let size: u64 = if c < 128u32 { 1u64 } else if c < 2048u32 { 2u64 } else if c < 65536u32 { 3u64 } else { 4u64 }
+            // The app turns JetBrains Mono's ligatures off; `ui` cannot, so two symbols in a row
+            // are drawn as separate pieces.
+            let after_symbol = symbol
+            symbol = c > 32u32 && c < 127u32 && !(c >= 48u32 && c <= 57u32) && !(c >= 65u32 && c <= 90u32) && !(c >= 97u32 && c <= 122u32)
+            if symbol && after_symbol && at > from && skipped >= skip {
+                line.push(Piece { text: span.text[from..at].clone(), color: span.color.clone(), fill: span.fill.clone() })
+                from = at
+            }
+            if skipped < skip {
+                skipped += 1u64
+                from = at + size
+            } else if next < starts.len() && base + at == starts[next] {
+                if at > from { line.push(Piece { text: span.text[from..at].clone(), color: span.color.clone(), fill: span.fill.clone() }) }
+                out.push(std.mem.take(mut line))
+                from = at
+                next += 1u64
+            }
+            if c == '\n' && from <= at {
+                if at > from { line.push(Piece { text: span.text[from..at].clone(), color: span.color.clone(), fill: span.fill.clone() }) }
+                from = at + size
+            }
+            at += size
+        }
+        if at > from { line.push(Piece { text: span.text[from..at].clone(), color: span.color.clone(), fill: span.fill.clone() }) }
+        base += at
+    }
+    out.push(move line)
+    out
+}
+
+fn characters(text: str) -> u64 {
+    let n = 0u64
+    for _ in text.chars() { n += 1u64 }
+    n
+}
+
+fn draw_code(mut v: ui.View<Msg>, n: Node, spans: Vec<Span>, c: Ctx) {
+    let p = n.props
+    let face = font(p)
+    let height = p.line_height ?? (p.font_size ?? 13.0) * 1.55
+    let column = advance(mut v, face)
+    let room = c.width - (p.pr ?? 0.0)
+    // Half a column of slack: a measured line can be a hair narrower than its columns.
+    let columns = std.num.max<f32>(1.0, room / std.num.max<f32>(1.0, column) + 0.5).to_u64()
+    let wrapped = lines(spans, columns, if c.unwrapped { c.pan } else { 0u64 })
+    // Sideways panning shows one screenful of the line: `ui` would squeeze anything wider.
+    let shown: u64 = if c.unwrapped { 1u64 } else { wrapped.len() }
+    let outer = ui.Box { w: ui.Sizing.Fixed { pt: std.num.max(0.0, c.width) }, pad: padding(p) }
+    v.col_ix(n.id, outer) { mut v =>
+        for row in 0..shown {
+            v.row_ix(row, ui.Box { min_h: height }) { mut v =>
+                for i in 0..wrapped[row].len() {
+                    let piece = wrapped[row][i]
+                    let ink = color(piece.color) ?? color(p.color) ?? ui.Color.from_rgb(INK, 1.0)
+                    // A fixed grid: measured segment widths round up and would add up.
+                    let style = v.style(ui.Style { color: .Some(ink), font: face, bg: color(piece.fill), skip_text_measure: true })
+                    let w = ui.Sizing.Fixed { pt: column * characters(piece.text).to_f32() }
+                    v.col_ix(i, ui.Box { w, style }) { mut v =>
+                        v.text_box("t", piece.text, w, ui.Sizing.Fixed { pt: height }, style)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Breaks `text` into lines no wider than `room`, between words.
+fn paragraph(mut v: ui.View<Msg>, text: str, face: ui.Font, room: f32) -> Vec<str> {
+    let out: Vec<str> = []
+    let start = 0u64
+    let fit = 0u64
+    for i in 0..(text.len() + 1u64) {
+        let end = i == text.len()
+        if !end && text.byte(i) != ' ' && text.byte(i) != '\n' { continue }
+        if fit > start && v.measure_text(text[start..i], face) > room {
+            out.push(text[start..fit].clone())
+            start = fit + 1u64
+        }
+        fit = i
+        if !end && text.byte(i) == '\n' {
+            out.push(text[start..i].clone())
+            start = i + 1u64
+            fit = start
+        }
+    }
+    if start < text.len() { out.push(text[start..text.len()].clone()) }
+    out
+}
+
+fn draw_text(mut v: ui.View<Msg>, n: Node, text: str, c: Ctx) {
+    let p = n.props
+    if p.spans is .Some(spans) && (p.mono ?? false) {
+        draw_code(mut v, n, spans, c)
+    } else {
+        let ink = color(p.color) ?? ui.Color.from_rgb(INK, 1.0)
+        let style = v.style(ui.Style { color: .Some(ink), font: font(p) })
+        let ground = v.style(ui.Style { bg: color(p.fill) })
+        let pad = padding(p)
+        let w = if p.w is .Some(w) {
+            ui.Sizing.Fixed { pt: w }
+        } else if c.in_row && (p.grow ?? 0.0) > 0.0 {
+            ui.Sizing.Fixed { pt: c.width }
+        } else if (c.in_row && v.measure_text(text, font(p)) + pad.left + pad.right <= c.width + 0.5) || !c.stretch || (p.self_start ?? false) {
+            ui.Sizing.Hug
+        } else {
+            ui.Sizing.Fill
+        }
+        let room = c.width - pad.left - pad.right
+        let across = if w is .Hug { ui.Sizing.Hug } else { w }
+        let long = w != ui.Sizing.Hug && v.measure_text(text, font(p)) > room
+        if p.line_height is .Some(height) && long {
+            v.col_ix(n.id, ui.Box { w: across, pad, style: ground }) { mut v =>
+                let rows = paragraph(mut v, text, font(p), room)
+                for i in 0..rows.len() {
+                    v.col_ix(i, ui.Box { h: ui.Sizing.Fixed { pt: height }, justify: ui.Justify.Center }) { mut v =>
+                        v.text_box("t", rows[i], ui.Sizing.Fill, ui.Sizing.Hug, style)
+                    }
+                }
+            }
+        } else {
+            let min = p.min_h ?? 0.0
+            let h = if p.line_height is .Some(height) {
+                ui.Sizing.Fixed { pt: std.num.max(min, height + pad.top + pad.bottom) }
+            } else if min > 0.0 {
+                ui.Sizing.Fixed { pt: min }
+            } else {
+                ui.Sizing.Hug
+            }
+            v.col_ix(n.id, ui.Box { w: across, h, pad, style: ground, justify: ui.Justify.Center }) { mut v =>
+                v.text_box("t", text, if w is .Hug { ui.Sizing.Hug } else { ui.Sizing.Fill }, ui.Sizing.Hug, style)
+            }
+        }
+    }
+}

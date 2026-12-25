@@ -3,8 +3,9 @@
 //   has(id)          shown?           text(id)     text of the element and its children
 //   shot(path)       390x844 PNG      close()
 // react-native and exact: web, so their dev server must be running. rune and blood: the built
-// binary, rendered headless.
-import { execFileSync } from 'node:child_process';
+// binary, rendered headless. react-blood and react-rune: their shared React side.
+import { execFileSync, spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -144,7 +145,61 @@ function bloodDriver() {
   };
 }
 
+// react-blood and react-rune share one React side. The driver stands in for the host window: it
+// reads the trees React sends and answers with presses and typing. It does not exercise the Blood
+// or Rune drawing code.
+function reactDesktopDriver() {
+  const dir = process.env.REACT_DESKTOP_DIR ?? `${cache}/react-blood`;
+  let app;
+  let replies;
+  let tree;
+  const nextReply = async () => {
+    for (;;) {
+      const { value, done } = await replies.next();
+      if (done) throw new Error('the React side exited');
+      const message = JSON.parse(value);
+      if (message.tree) tree = message.tree;
+      if (message.done) return;
+    }
+  };
+  const nodes = (node) => [node, ...(node.children ?? []).flatMap(nodes)];
+  const find = (id) => nodes(tree).find((n) => n.props.test_id === id);
+  const send = async (event) => {
+    app.stdin.write(`${JSON.stringify(event)}\n`);
+    await nextReply();
+  };
+  const element = (id) => {
+    const found = find(id);
+    if (!found) throw new Error(`no element with test ID "${id}"`);
+    return found;
+  };
+  return {
+    async open({ empty = false } = {}) {
+      app?.kill();
+      app = spawn(`${dir}/qjs`, [`${dir}/app.mjs`], {
+        env: { ...process.env, PR_ACK: '1', PR_EMPTY: empty ? '1' : '' },
+        stdio: ['pipe', 'pipe', 'inherit'],
+      });
+      replies = createInterface({ input: app.stdout })[Symbol.asyncIterator]();
+      tree = undefined;
+      // An event no handler knows: only its acknowledgement, after the first tree.
+      await send({ type: 'ready', id: 0 });
+    },
+    async tap(id) {
+      const node = nodes(element(id)).find((n) => n.props.on_press);
+      if (!node) throw new Error(`"${id}" cannot be pressed`);
+      await send({ type: 'press', id: node.id });
+    },
+    async type(id, value) { await send({ type: 'input', id: element(id).id, value, seq: 1 }); },
+    async scroll() {},
+    async has(id) { return Boolean(find(id)); },
+    async text(id) { return nodes(element(id)).map((n) => n.props.text ?? '').join(''); },
+    async close() { app?.kill(); },
+  };
+}
+
 export async function driver(stack) {
+  if (stack === 'react-blood' || stack === 'react-rune') return reactDesktopDriver();
   if (stack === 'blood') return bloodDriver();
   return stack === 'rune' ? runeDriver() : webDriver(stack);
 }
