@@ -17,7 +17,11 @@ uint32_t argb(const SharedColor &color) {
 }
 
 int fontWeightOf(const TextAttributes &a) {
-  return a.fontWeight ? static_cast<int>(*a.fontWeight) : 400;
+  if (a.fontWeight) return static_cast<int>(*a.fontWeight);
+  // Expo's font names carry the weight, as in Inter_600SemiBold.
+  auto at = a.fontFamily.find('_');
+  int weight = at == std::string::npos ? 0 : std::atoi(a.fontFamily.c_str() + at + 1);
+  return weight >= 100 && weight <= 900 ? weight : 400;
 }
 
 int fontFamilyOf(const TextAttributes &a) {
@@ -25,6 +29,22 @@ int fontFamilyOf(const TextAttributes &a) {
                  a.fontFamily == "Courier" || a.fontFamily == "Menlo"
              ? 1
              : 0;
+}
+
+// Only ASCII letters change case here.
+static std::string transformed(std::string s, std::optional<TextTransform> transform) {
+  if (!transform) return s;
+  bool start = true;
+  for (char &c : s) {
+    auto u = static_cast<unsigned char>(c);
+    if (*transform == TextTransform::Uppercase ||
+        (*transform == TextTransform::Capitalize && start))
+      c = static_cast<char>(std::toupper(u));
+    else if (*transform == TextTransform::Lowercase)
+      c = static_cast<char>(std::tolower(u));
+    start = std::isspace(u);
+  }
+  return s;
 }
 
 void encodeText(Batch &batch, const AttributedString &text, const ParagraphAttributes &paragraph,
@@ -64,7 +84,7 @@ void encodeText(Batch &batch, const AttributedString &text, const ParagraphAttri
          units(std::isnan(a.lineHeight) ? 0 : a.lineHeight),
          units(std::isnan(a.letterSpacing) ? 0 : a.letterSpacing),
          static_cast<uint32_t>(fontWeightOf(a)), static_cast<uint32_t>(fontFamilyOf(a)), style});
-    batch.string(fragment.string);
+    batch.string(transformed(fragment.string, a.textTransform));
   }
 }
 

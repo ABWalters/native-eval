@@ -6,10 +6,11 @@ namespace rnblood
 /// Something to draw, at window coordinates.
 pub enum Item {
     Rect { at: ui.Rect, colour: i32, alpha: f32, radius: f32 }
+    Ring { at: ui.Rect, colour: i32, alpha: f32, radius: f32, width: f32 }
     Text { at: ui.Rect, colour: i32, alpha: f32, size: f32, face: u8, text: str }
-    Shadow { at: ui.Rect, colour: i32, alpha: f32, radius: f32, dy: f32, blur: f32, shade: i32 }
+    Shadow { at: ui.Rect, colour: i32, alpha: f32, radius: f32, dy: f32, blur: f32, shade: i32, tag: i32 }
     Field { at: ui.Rect, node: u64 }
-    Clip { at: ui.Rect, radius: f32 }
+    Clip { at: ui.Rect, radius: f32, tag: i32 }
     End
 }
 
@@ -31,6 +32,12 @@ priv fn meet(a: ui.Rect, b: ui.Rect) -> ui.Rect {
 
 priv fn borders(n: Node, x: f32, y: f32, alpha: f32, mut out: Vec<Item>) {
     let b = n.border
+    let c = n.border_colour
+    // One width and colour all round follows the corner radius.
+    if b.a > 0.0 && b.a == b.b && b.a == b.c && b.a == b.d && c[0u64] == c[1u64] && c[0u64] == c[2u64] && c[0u64] == c[3u64] {
+        if visible(c[0u64]) { out.push(.Ring { at: ui.Rect.new(x, y, n.w, n.h), colour: c[0u64], alpha, radius: n.radius, width: b.a }) }
+        return
+    }
     let edges = [
         ui.Rect.new(x, y, b.a, n.h),
         ui.Rect.new(x, y, n.w, b.b),
@@ -42,6 +49,19 @@ priv fn borders(n: Node, x: f32, y: f32, alpha: f32, mut out: Vec<Item>) {
             out.push(.Rect { at: edges[i], colour: n.border_colour[i], alpha, radius: 0.0 })
         }
     }
+}
+
+/// The caret of a multi-line field, which is always at the end of the text.
+priv fn caret(s: Scene, i: u64, x: f32, y: f32, alpha: f32, mut out: Vec<Item>) {
+    let lh = s.nodes[i].input_size * 1.21
+    let top = if s.nodes[i].value.len() == 0u64 { 0.0 } else { s.nodes[i].text_h - lh }
+    let across = 0.0
+    let count = s.nodes[i].segs.len()
+    if s.nodes[i].value.len() > 0u64 && count > 0u64 && std.f32.abs(s.nodes[i].segs[count - 1u64].y - top) < 0.5 {
+        across = s.nodes[i].segs[count - 1u64].x + s.nodes[i].segs[count - 1u64].w
+    }
+    let at = ui.Rect.new(x + s.nodes[i].inset.a + across, y + s.nodes[i].inset.b + top, 1.0, lh)
+    out.push(.Rect { at, colour: s.nodes[i].ink, alpha, radius: 0.0 })
 }
 
 /// `left`, `top`: where the parent's children start, its scroll taken off.
@@ -60,7 +80,7 @@ priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: 
     let shadow = s.nodes[i].shadow
     let radius = s.nodes[i].radius
     if visible(shadow) {
-        out.push(.Shadow { at, colour: fill, alpha, radius, dy: s.nodes[i].shadow_dy, blur: s.nodes[i].shadow_blur, shade: shadow })
+        out.push(.Shadow { at, colour: fill, alpha, radius, dy: s.nodes[i].shadow_dy, blur: s.nodes[i].shadow_blur, shade: shadow, tag })
     } else if visible(fill) {
         out.push(.Rect { at, colour: fill, alpha, radius })
     }
@@ -71,10 +91,13 @@ priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: 
         let line = ui.Rect.new(x + s.nodes[i].inset.a + sx, y + s.nodes[i].inset.b + sy, s.nodes[i].segs[k].w + 4.0, s.nodes[i].segs[k].h)
         out.push(.Text { at: line, colour: s.nodes[i].segs[k].colour, alpha, size: s.nodes[i].segs[k].size, face: s.nodes[i].segs[k].face, text: s.nodes[i].segs[k].text.clone() })
     }
-    if s.nodes[i].has_input { out.push(.Field { at, node: i }) }
+    if s.nodes[i].has_input {
+        if s.nodes[i].multiline && s.focus == tag { caret(s, i, x, y, alpha, mut out) }
+        out.push(.Field { at, node: i })
+    }
     let clips = (s.nodes[i].kind == KIND_SCROLL || (s.nodes[i].flags & CLIP) != 0) && s.nodes[i].children.len() > 0u64
     let inner = if clips { meet(view, at) } else { view }
-    if clips { out.push(.Clip { at: inner, radius }) }
+    if clips { out.push(.Clip { at: inner, radius, tag }) }
     let cx = x - s.nodes[i].sx
     let cy = y - s.nodes[i].sy
     for k in 0..s.nodes[i].children.len() {
@@ -101,6 +124,7 @@ priv fn place(at: ui.Rect, origin: ui.Rect) -> ui.Box {
 priv fn paintable(items: Vec<Item>, i: u64) -> bool {
     match items[i] {
         .Rect { .. } => true
+        .Ring { .. } => true
         .Text { .. } => true
         _ => false
     }
@@ -110,6 +134,9 @@ priv fn paint(items: Vec<Item>, i: u64, origin: ui.Rect, mut v: ui.View<Msg>) {
     match items[i] {
         .Rect { at, colour: c, alpha, radius } => {
             let _ = v.paint_rect(ui.PaintRect { at: here(at, origin), fill: colour(c, alpha), radius })
+        }
+        .Ring { at, colour: c, alpha, radius, width } => {
+            let _ = v.paint_rect(ui.PaintRect { at: here(at, origin), fill: ui.Color.clear(), radius, border_w: width, border_color: colour(c, alpha) })
         }
         .Text { at, colour: c, alpha, size, face, text } => {
             let _ = v.paint_text(text, ui.PaintText { at: here(at, origin), color: colour(c, alpha), font: ui.Font.sized(size, face) })
@@ -122,9 +149,11 @@ priv fn paint(items: Vec<Item>, i: u64, origin: ui.Rect, mut v: ui.View<Msg>) {
 /// returns the index after it.
 priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.View<Msg>) -> u64 {
     let i = from
+    let layers = 0u64
     while i < items.len() {
         if paintable(items, i) {
-            let layer = v.open_col_ix(i, ui.Box { h: ui.Sizing.Fill })
+            let layer = v.open_col_ix(layers, ui.Box { h: ui.Sizing.Fill })
+            layers += 1u64
             while i < items.len() && paintable(items, i) {
                 paint(items, i, origin, mut v)
                 i += 1u64
@@ -136,23 +165,40 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
         i += 1u64
         match items[index] {
             .End => return i
-            .Clip { at, radius } => {
-                let wrap = v.open_col_ix(index, place(at, origin))
+            .Clip { at, radius, tag } => {
+                // Groups are named by React tag, so that focus stays with a field when the list changes.
+                let wrap = v.open_col_at("clip", tag.to_u64(), place(at, origin))
                 let style = v.style(ui.Style { clip_children: true, radius })
                 let clip = v.open_stack("clip", ui.Box { w: fixed(at.w), h: fixed(at.h), style })
                 i = build(s, items, i, at, mut v)
                 v.end(move clip)
                 v.end(move wrap)
             }
-            .Shadow { at, colour: c, alpha, radius, dy, blur, shade } => {
-                let wrap = v.open_col_ix(index, place(at, origin))
+            .Shadow { at, colour: c, alpha, radius, dy, blur, shade, tag } => {
+                let wrap = v.open_col_at("shadow", tag.to_u64(), place(at, origin))
                 let style = v.style(ui.Style { bg: .Some(colour(c, alpha)), radius, shadow_blur: blur, shadow_dy: dy, shadow_alpha: argb_alpha(shade) * alpha })
                 v.rect("shadow", ui.Box { w: fixed(at.w), h: fixed(at.h), style })
                 v.end(move wrap)
             }
             .Field { at, node } => {
                 let tag = s.nodes[node].tag
-                let wrap = v.open_col_ix(index, place(at, origin))
+                if s.nodes[node].multiline {
+                    let wrap = v.open_col_at("area", tag.to_u64(), place(at, origin))
+                    let area = v.open_col("area", ui.Box { w: fixed(at.w), h: fixed(at.h) })
+                    v.spacer("hit", fixed(at.w), fixed(at.h))
+                    v.end(move area)
+                    v.on_input { move e =>
+                        match e.kind {
+                            .Down { .. } => .Send(Msg.Focus { tag })
+                            .Text { text } => if text.len() > 0u64 && text.byte(0u64) >= 32u8 { .Send(Msg.Insert { tag, text: text.clone() }) } else { .Pass }
+                            .Key { key, .. } => if key is .Enter { .Send(Msg.Insert { tag, text: "\n" }) } else if key is .Space { .Send(Msg.Insert { tag, text: " " }) } else if key is .Backspace { .Send(Msg.Erase { tag }) } else { .Pass }
+                            _ => .Pass
+                        }
+                    }
+                    v.end(move wrap)
+                    continue
+                }
+                let wrap = v.open_col_at("field", tag.to_u64(), place(at, origin))
                 let pad = s.nodes[node].input_pad
                 let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(colour(s.nodes[node].ink, 1.0)), pad: ui.Insets { left: pad.a, top: pad.b, right: pad.c, bottom: pad.d } })
                 let spec = ui.FieldSpec { w: fixed(at.w), h: fixed(at.h), font: .Some(ui.Font.sized(s.nodes[node].input_size, s.nodes[node].input_face)), style }
@@ -160,6 +206,7 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
                 v.end(move wrap)
             }
             .Rect { .. } => ()
+            .Ring { .. } => ()
             .Text { .. } => ()
         }
     }

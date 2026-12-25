@@ -15,6 +15,10 @@ pub enum Msg {
     Pointer { phase: u64, x: f32, y: f32 }
     Wheel { x: f32, y: f32, dx: f32, dy: f32 }
     Typed { tag: i32, text: str }
+    /// The three of a multi-line field, which this library edits itself.
+    Focus { tag: i32 }
+    Insert { tag: i32, text: str }
+    Erase { tag: i32 }
 }
 
 /// Carries out what the host queued while it was called.
@@ -47,11 +51,19 @@ priv fn take(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost }
     if Shim.quitting() != 0u64 { cmds.quit() }
 }
 
+/// Puts a multi-line field's new value on screen and tells the host.
+priv fn edited(mut s: State, tag: i32, i: u64) needs { Shim } {
+    field_text(mut s.scene.nodes[i])
+    s.scene.stale.push(tag)
+    let _ = Shim.text(tag.to_u64(), ui.engine.shell_bytes(s.scene.nodes[i].value))
+}
+
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost } {
     match move msg {
         .Pump => { let _ = Shim.drain() }
         .Pointer { phase, x, y } => {
             if phase == 0u64 {
+                s.scene.focus = 0
                 s.pressed = if hit(s.scene, s.scene.root, 0.0, 0.0, x, y) is .Some(tag) { tag } else { 0 }
             }
             if s.pressed != 0 {
@@ -59,6 +71,26 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Shim
             }
         }
         .Wheel { x, y, dx, dy } => { let _ = Shim.wheel(x, y, dx, dy) }
+        .Focus { tag } => s.scene.focus = tag
+        .Insert { tag, text } => {
+            if slot(s.scene, tag) is .Some(i) {
+                std.text.push(mut s.scene.nodes[i].value, text)
+                edited(mut s, tag, i)
+            }
+        }
+        .Erase { tag } => {
+            if slot(s.scene, tag) is .Some(i) {
+                let value = s.scene.nodes[i].value.clone()
+                let n = value.len()
+                if n > 0u64 {
+                    n -= 1u64
+                    // Back over the continuation bytes of a UTF-8 character.
+                    while n > 0u64 && (value.byte(n) & 0xC0u8) == 0x80u8 { n -= 1u64 }
+                    s.scene.nodes[i].value = value[0u64..n].clone()
+                    edited(mut s, tag, i)
+                }
+            }
+        }
         .Typed { tag, text } => {
             if slot(s.scene, tag) is .Some(i) { s.scene.nodes[i].value = text.clone() }
             let _ = Shim.text(tag.to_u64(), ui.engine.shell_bytes(text))

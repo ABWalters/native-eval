@@ -24,6 +24,9 @@ Needs Clang, CMake, Ninja, Node 22+, Rust, and `harness/setup-blood.sh` run with
 # A screenshot in a private headless sway, then the stress screens under harness/stress's input.
 experiments/rn-host/shot.sh rune $B/bundles/list.hbc list.png
 experiments/rn-host/bench/drive.py rn-rune rn-blood rune blood
+# apps/react-native, unedited: open a PR, write a two-line note, copy, check the clipboard.
+experiments/rn-host/bundle.sh app
+experiments/rn-host/bench/app.py --shots $B/appshots
 ```
 
 ## The two drawing libraries
@@ -36,7 +39,8 @@ Both use the toolkit's public UI API, unmodified, and load the same Inter and Je
 | Text | Rune wraps coloured spans | Painted one line and colour at a time (`paint_text`), so wrapping and spans are the library's own |
 | Clicks | `on_press` on each pressable element | One `on_input` on the window and the library's own hit test |
 | Wake from another thread | `Waker` | `post_event`, because `watch_fd` is a stub on Linux |
-| Not drawn | Span backgrounds | Span backgrounds, emoji, italic, underline, per-corner radii |
+| Multi-line field | `text_input` with `return_inserts_newline` | Written here: typing, Enter and Backspace at the end of the text only |
+| Not drawn | Span backgrounds | Span backgrounds, emoji, italic, underline, letter spacing, per-corner radii |
 
 Things that cost time:
 
@@ -45,3 +49,7 @@ Things that cost time:
 - **Blood:** no absolute positioning in the view tree; a shared library exports only `@export`
   functions, so a small forwarding library sits in front; `ui.app` with a watched descriptor redraws
   on every turn on Linux, which doubled input latency until replaced.
+- **Blood:** `ui.app` routes no keys to its multi-line editor (the native `apps/blood` uses a
+  single-line field for the note). Its painted text has no fallback font or letter spacing.
+
+Icons are stand-in characters that Inter has.

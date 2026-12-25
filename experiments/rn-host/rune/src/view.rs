@@ -143,9 +143,11 @@ fn field(tag: i32, input: &Input, s: &State, w: f32, h: f32) -> Option<El> {
             unsafe { (cb.focus)(cb.ctx, tag, i32::from(focused)) };
             settle(s, tx);
         });
-    if !input.multiline {
-        field = field.single_line().align_y(Align::Center);
-    }
+    field = if input.multiline {
+        field.return_inserts_newline(true)
+    } else {
+        field.single_line().align_y(Align::Center)
+    };
     Some(field)
 }
 

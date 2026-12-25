@@ -23,81 +23,111 @@ priv fn without_spaces(text: str) -> u64 {
     n
 }
 
-/// Shifts the segments from `from` on, which are one line, to the alignment within `room`.
-priv fn align_line(mut segs: Vec<Seg>, from: u64, used: f32, room: f32, align: i32) {
-    if align == 0 || room <= 0.0 { return }
-    let by = if align == 1 { (room - used) / 2.0 } else { room - used }
-    for i in from..segs.len() { segs[i].x += by }
+/// Part of a word: the bytes of one run, its spaces included, and their widths with and without.
+struct Piece { run: u64, start: u64, end: u64, w: f32, ink: f32 }
+
+/// The segments of one line. Neighbouring pieces of a run are painted as one.
+priv fn line(n: Node, pieces: Vec<Piece>, y: f32, lh: f32, room: f32, mut segs: Vec<Seg>) {
+    let from = segs.len()
+    let x = 0.0
+    let used = 0.0
+    let i = 0u64
+    while i < pieces.len() {
+        let run = pieces[i].run
+        let start = pieces[i].start
+        let end = pieces[i].end
+        let w = 0.0
+        while i < pieces.len() && pieces[i].run == run {
+            used = x + w + pieces[i].ink
+            end = pieces[i].end
+            w += pieces[i].w
+            i += 1u64
+        }
+        segs.push(Seg { x, y, w, h: lh, colour: n.runs[run].colour, size: n.runs[run].size, face: n.runs[run].face, text: n.runs[run].text[start..end].clone() })
+        x += w
+    }
+    if n.align != 0 && room > 0.0 {
+        let by = if n.align == 1 { (room - used) / 2.0 } else { room - used }
+        for k in from..segs.len() { segs[k].x += by }
+    }
 }
 
 /// Lays `n`'s runs out in `room` points across (none when negative) into `segs`, and returns the
-/// size they take.
+/// size they take. A line breaks after spaces and at newlines only, so a word may span runs.
 pub fn layout(host: u64, n: Node, room: f32, mut segs: Vec<Seg>) -> (f32, f32) needs { ui.WindowHost } {
     segs.truncate(0u64)
     if n.runs.len() == 0u64 { return (0.0, 0.0) }
     let size = n.runs[0u64].size
     let lh = if n.runs[0u64].lh > 0.0 { n.runs[0u64].lh } else { size * 1.21 }
     let lines = 1i32
-    let x = 0.0
-    let used = 0.0
     let widest = 0.0
-    let first_of_line = 0u64
-    let full = false
-    for r in 0..n.runs.len() {
-        if full { break }
-        let size = n.runs[r].size
-        let face = n.runs[r].face
-        let colour = n.runs[r].colour
+    let on_line: Vec<Piece> = []
+    let x = 0.0
+    let word: Vec<Piece> = []
+    let word_w = 0.0
+    let word_ink = 0.0
+    let r = 0u64
+    let at = 0u64
+    while r < n.runs.len() {
         let text = n.runs[r].text.clone()
-        let start = 0u64
-        // The piece of this run on the current line that is not yet a segment.
-        let piece = 0u64
-        let piece_x = x
-        while start < text.len() {
-            let newline = text.byte(start) == '\n'
-            let end = if newline { start + 1u64 } else { word_end(text, start) }
-            let word = text[start..end].clone()
-            let visible = word[0u64..without_spaces(word)].clone()
-            let visible_w = if newline || room < 0.0 { 0.0 } else { width_of(host, visible, size, face) }
-            let wraps = newline || (room >= 0.0 && x > 0.0 && x + visible_w > room + 0.5)
-            if wraps {
-                if start > piece {
-                    let part = text[piece..start].clone()
-                    segs.push(Seg { x: piece_x, y: (lines - 1).to_f32() * lh, w: x - piece_x, h: lh, colour, size, face, text: move part })
-                }
-                align_line(mut segs, first_of_line, used, room, n.align)
-                if n.max_lines > 0 && lines >= n.max_lines {
-                    if n.ellipsize && segs.len() > 0u64 {
-                        let last = segs.len() - 1u64
-                        std.text.push(mut segs[last].text, "…")
-                    }
-                    full = true
-                    piece = text.len()
-                    break
-                }
-                first_of_line = segs.len()
-                lines += 1
-                x = 0.0
-                used = 0.0
-                piece_x = 0.0
-                piece = if newline { end } else { start }
-                if newline {
-                    start = end
-                    continue
-                }
-            }
-            let advance = width_of(host, word, size, face)
-            used = x + (if visible.len() == word.len() { advance } else { width_of(host, visible, size, face) })
-            widest = std.num.max(widest, used)
-            x += advance
-            start = end
+        if at >= text.len() {
+            r += 1u64
+            at = 0u64
+            if r < n.runs.len() { continue }
         }
-        if !full && piece < text.len() {
-            let part = text[piece..text.len()].clone()
-            segs.push(Seg { x: piece_x, y: (lines - 1).to_f32() * lh, w: x - piece_x, h: lh, colour, size, face, text: move part })
+        let newline = false
+        // Whether the word so far is complete.
+        let whole = r >= n.runs.len()
+        if !whole {
+            newline = text.byte(at) == '\n'
+            if newline {
+                whole = true
+                at += 1u64
+            } else {
+                let end = word_end(text, at)
+                let bare = without_spaces(text[at..end].clone())
+                let ink = width_of(host, text[at..at + bare].clone(), n.runs[r].size, n.runs[r].face)
+                let w = if bare == end - at { ink } else { width_of(host, text[at..end].clone(), n.runs[r].size, n.runs[r].face) }
+                word.push(Piece { run: r, start: at, end, w, ink })
+                word_ink = word_w + ink
+                word_w += w
+                whole = text.byte(end - 1u64) == ' ' || (end < text.len() && text.byte(end) == '\n')
+                at = end
+            }
+        }
+        if !whole { continue }
+        let wraps = room >= 0.0 && x > 0.0 && word.len() > 0u64 && x + word_ink > room + 0.5
+        let breaks: u64 = if wraps && newline { 2u64 } else if wraps || newline { 1u64 } else { 0u64 }
+        for b in 0u64..breaks {
+            // A wrap comes before the word, a newline after it.
+            let after = b == 1u64 || !wraps
+            if after {
+                for k in 0..word.len() { on_line.push(Piece { run: word[k].run, start: word[k].start, end: word[k].end, w: word[k].w, ink: word[k].ink }) }
+                if word.len() > 0u64 { widest = std.num.max(widest, x + word_ink) }
+                x += word_w
+                word.truncate(0u64)
+                word_w = 0.0
+                word_ink = 0.0
+            }
+            line(n, on_line, (lines - 1).to_f32() * lh, lh, room, mut segs)
+            if n.max_lines > 0 && lines >= n.max_lines {
+                if n.ellipsize && segs.len() > 0u64 { std.text.push(mut segs[segs.len() - 1u64].text, "…") }
+                return (widest, lines.to_f32() * lh)
+            }
+            lines += 1
+            on_line.truncate(0u64)
+            x = 0.0
+        }
+        if word.len() > 0u64 {
+            widest = std.num.max(widest, x + word_ink)
+            x += word_w
+            for k in 0..word.len() { on_line.push(Piece { run: word[k].run, start: word[k].start, end: word[k].end, w: word[k].w, ink: word[k].ink }) }
+            word.truncate(0u64)
+            word_w = 0.0
+            word_ink = 0.0
         }
     }
-    if !full { align_line(mut segs, first_of_line, used, room, n.align) }
+    line(n, on_line, (lines - 1).to_f32() * lh, lh, room, mut segs)
     (widest, lines.to_f32() * lh)
 }
 
@@ -110,7 +140,8 @@ pub fn settle_text(host: u64, mut s: Scene) needs { ui.WindowHost } {
             if s.nodes[i].runs.len() == 0u64 { continue }
             let room = std.num.max(0.0, s.nodes[i].w - s.nodes[i].inset.a - s.nodes[i].inset.c)
             let segs: Vec<Seg> = []
-            let _ = layout(host, s.nodes[i], room, mut segs)
+            let (_, height) = layout(host, s.nodes[i], room, mut segs)
+            s.nodes[i].text_h = height
             s.nodes[i].segs = move segs
         }
     }
