@@ -6,8 +6,13 @@ set -euo pipefail
 cache=${NATIVE_EVAL_CACHE:-$HOME/.cache/native-eval}
 src=$cache/exact
 bin=$cache/exact-bin/bin
-# The commit the results were measured with.
-[ -d "$src" ] || { git clone https://github.com/expo/exact "$src" && git -C "$src" checkout c91cb6c4; }
+# The commit the results were measured with. An older clone is moved to it.
+commit=a4f998257ec27bef4ed2a20cb3345ac7f13709e5
+[ -d "$src" ] || git clone -q https://github.com/expo/exact "$src"
+git -C "$src" cat-file -e "$commit^{commit}" 2>/dev/null || git -C "$src" fetch -q origin
+git -C "$src" checkout -q "$commit"
+# Exact's build scripts are run by Bun 1.4.5 or newer.
+(cd "$src" && bun install --frozen-lockfile)
 # Run inside the clone so rustup reads its rust-toolchain.toml (it adds the wasm32 target).
 (cd "$src" && cargo install --locked --path cli --root "$cache/exact-bin")
 (cd "$src" && cargo install --locked --path host/linux --features local,sends,commands,script --bins \

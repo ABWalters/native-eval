@@ -146,7 +146,7 @@ fn copy_button(s: &State, p: &Pal) -> El {
     row()
         .key("pill-copy")
         .role("button")
-        .label("Copy feedback")
+        .label(if s.copied { "Copied" } else { "Copy feedback" })
         .focusable(true)
         .h(40.0)
         .px(12.0)

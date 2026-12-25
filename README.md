@@ -65,10 +65,10 @@ Tools and build output live in `~/.cache/native-eval` (override with `NATIVE_EVA
 | Everything | Node 22+, Rust, `just`, `uv`, Playwright's Chromium (`npx playwright install chromium`) |
 | Linux screenshots | `sway`, `grim`, `wl-clipboard` |
 | React Native on Linux | GTK 4, libsoup 3, clang, CMake, Ninja. Without a system Ninja: `uv venv ~/.cache/native-eval/rn-gtk/venv && VIRTUAL_ENV=~/.cache/native-eval/rn-gtk/venv uv pip install ninja` |
-| Exact | GTK 4, a C compiler and rsync, then `harness/setup-exact.sh`; web also needs `rustup target add wasm32-unknown-unknown` |
-| Rune on web | `rustup target add wasm32-unknown-unknown`; a clone of [anomalyco/rune](https://github.com/anomalyco/rune) at `42f91591` in `~/.cache/native-eval/rune`; `cargo install wasm-bindgen-cli --version 0.2.130 --root ~/.cache/native-eval/wbg` |
+| Exact | GTK 4, a C compiler, rsync and [Bun](https://bun.sh) 1.4.5+, then `harness/setup-exact.sh`; web also needs `rustup target add wasm32-unknown-unknown` |
+| Rune on web | `rustup target add wasm32-unknown-unknown`; a clone of [anomalyco/rune](https://github.com/anomalyco/rune) at `fe9b5cfd` in `~/.cache/native-eval/rune`; `cargo install wasm-bindgen-cli --version 0.2.131 --root ~/.cache/native-eval/wbg` |
 
-For Blood, run `harness/setup-blood.sh`. It puts Blood 0.0.19, its source, `wgpu-native` v29 and
+For Blood, run `harness/setup-blood.sh`. It puts Blood 0.0.22, its source, `wgpu-native` v29 and
 two tool wrappers in the cache directory. It needs Clang 19+, a Rust toolchain from rustup (for
 the Wasm linker), and on Linux a Vulkan driver and the development packages for Wayland, XCB,
 xkbcommon, FreeType, HarfBuzz and Fontconfig.

@@ -1,7 +1,7 @@
 # Results
 
-Measured 2026-12-23 on one Arch Linux (Omarchy) x86-64 machine. React Native 0.88.2 / Expo SDK 58,
-Exact 0.1.0 (`c91cb6c4`), Rune `42f91591`, Blood 0.0.19 (early pre-alpha).
+Checked 2026-12-25 on one Arch Linux (Omarchy) x86-64 machine. React Native 0.88.2 / Expo SDK 58,
+Exact 0.1.0 (`a4f99825`), Rune `fe9b5cfd`, Blood 0.0.22 (early pre-alpha). See [Upgrades](#upgrades).
 
 Later Linux measurements, with two more React Native variants and a web wrapper: [LINUX.md](LINUX.md).
 
@@ -11,7 +11,7 @@ Later Linux measurements, with two more React Native variants and a web wrapper:
 | --- | --- | --- | --- |
 | **React Native** | **Works** | **Works**, native GTK 4 (community port) | **Built**, not tried on a phone |
 | **Exact** | **Works** | **Partly works**, native GTK 4 (alpha): see-through bottom bar, Copy does not reach the clipboard | **Built**, not tried on a phone |
-| **Rune** | **Works** (large: 7.4 MB gzipped wasm) | **Works**, native window | **Built**, not tried on a phone |
+| **Rune** | **Works** (large: 8.4 MB gzipped wasm) | **Works**, native window | **Built**, not tried on a phone |
 | **Blood** | **Partly works**: stand-in icons, unnamed buttons, needs app and host workarounds | **Works**, native GPU window (Vulkan) | **Built**, inbox seen in the Simulator, not tried on a phone |
 
 "Works" means the inbox and the diff render and that cell's checks pass. It does not mean the whole
@@ -44,12 +44,15 @@ Production builds, gzip -9 of every file Chromium fetched on first load
 
 | Stack | Total | Of which fonts |
 | --- | --- | --- |
-| Exact | 54 KB | none bundled (system fonts) |
-| Blood | 1,080 KB | 732 KB (unsubsetted TTF) |
-| React Native | 1,178 KB | 787 KB |
-| Rune | 8,013 KB | 447 KB |
+| Exact | 31 KB | none bundled (system fonts) |
+| Blood | 1,092 KB | 732 KB (unsubsetted TTF) |
+| React Native | 1,181 KB | 787 KB |
+| Rune | 8,657 KB | subset inside the Wasm |
 
 Blood's own code is small: the Wasm module is 0.9 MB raw and 0.32 MB gzipped.
+
+Exact's previous commit also measures 30 KB this way; the 54 KB published before was not
+reproduced.
 
 ## How far each cell was checked
 
@@ -103,14 +106,18 @@ for Blood.
 
 - One library crate; [`main.rs`](apps/rune/src/main.rs) is the native entry and `run()` is also the
   wasm entry.
-- The window ignores the first pointer click after opening (seen in headless `sway`; not checked
-  on Hyprland). Keystrokes sent by `wtype` did not activate a row.
-- The wasm is 19.6 MB raw, 7.4 MB gzip.
+- At `42f91591` the window ignored the first pointer click after opening; at `fe9b5cfd` the first
+  click opened a PR (headless `sway`). Keystrokes sent by `wtype` did not activate a row when last
+  tried, at the old commit.
+- The wasm is 21.1 MB raw, 8.4 MB gzip.
 
 ### Blood
 
-Blood is a new language; 0.0.19 is early pre-alpha and promises no backward compatibility. `ui`
+Blood is a new language; 0.0.22 is early pre-alpha and promises no backward compatibility. `ui`
 draws its own widgets on the GPU. The app is about 1,100 lines of Blood.
+
+The friction listed below was found with 0.0.19. The checks and screenshots pass on 0.0.22, but
+each item was not tried again.
 
 **Good**
 
@@ -142,7 +149,7 @@ draws its own widgets on the GPU. The app is about 1,100 lines of Blood.
 - Fonts come from Fontconfig's `sans-serif` and `monospace`;
   [`linux/fonts.conf`](apps/blood/linux/fonts.conf) points them at Inter and JetBrains Mono.
 
-**Web** (`ui.web` 0.0.19)
+**Web** (`ui.web` 0.0.22)
 
 - **Text never wraps** and is squeezed to an estimated width. The app breaks headings and note text
   itself, from a guessed character width.
@@ -154,6 +161,32 @@ draws its own widgets on the GPU. The app is about 1,100 lines of Blood.
   a patch that stops matching fails the build.
 - Fonts are hard-coded to system fonts (patched).
 - Headless Chromium has no WebGPU, so only the Canvas 2D fallback was seen.
+
+## Upgrades
+
+2026-12-25, everything moved to its latest release or commit, except as noted. "Checks" means the
+cell's `just test`.
+
+| What | From → to | What happened |
+| --- | --- | --- |
+| Blood and `ui` | 0.0.19 → 0.0.22 | No app change. The React + Blood host's backport of an idle-redraw fix is in the release, so it was deleted. |
+| Exact | `c91cb6c4` → `a4f99825` (1,638 commits) | No app change. Its build now needs Bun. The three open Linux bugs below are still there. Linux files grew from 86 to 96 MB. |
+| Rune | `42f91591` → `fe9b5cfd` (2,505 commits) | One check failed: a button with its own accessibility label now hides its text from the accessibility tree, so "Copied" was no longer announced. The label now follows the state. The first click is no longer ignored. Linux files grew from 54 to 66 MB, inbox memory from 88 to 97 MiB. |
+| Tauri | 2.x lockfile → 2.13.1 | No change needed. |
+| Expo, React Native GTK port | `expo` 58.1.4 → 58.1.5, port 0.88.2 → 0.88.3 | No change needed. The port still declares React Native 0.88.1. |
+| QuickJS-ng | 0.18.0 → 0.19.0 | No change needed. |
+| Test and build tools | Playwright 1.66.1, esbuild 0.28, TypeScript 7.1 (React desktop only), RN CLI 21, `wasm-bindgen` 0.2.131 | No change needed. |
+
+**Held back**
+
+- **Tauri 3** is an alpha, so the baseline stays on stable 2.x. When tried (3.0.0-alpha.7), it compiled
+  unchanged and crashed at launch until a runtime crate was added and passed to the builder.
+- **Expo SDK 59** is a [beta](https://expo.dev/changelog/sdk-59-beta) with React Native 0.89, and the
+  GTK port has no 0.89. React 19.3.1, React Native Web 0.22, `react-native-svg` 15.16.2 and
+  TypeScript 7 stay out of the Expo app for the same reason: SDK 58 does not list them.
+- **`wgpu-native`** v29.0.1.1 is still the latest release. See [LINUX.md](LINUX.md) on the patch.
+- **iOS** builds still use the old Exact, Rune and Blood pins in
+  [`ios.yml`](.github/workflows/ios.yml), which this upgrade did not touch.
 
 ## iOS
 

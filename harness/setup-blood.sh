@@ -4,13 +4,14 @@
 # the Linux window, and two tool wrappers. Safe to run again.
 set -euo pipefail
 cache=${NATIVE_EVAL_CACHE:-$HOME/.cache/native-eval}
-blood=0.0.19
+blood=0.0.22
 wgpu=v29.0.1.1
 wgpu_sha=95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a
 mkdir -p "$cache/bin" "$cache/tmp"
 export TMPDIR=$cache/tmp
 
-if [ ! -x "$cache/blood/bin/blood" ]; then
+# `--version` of an older install names the old release: replace it, and its source.
+if ! "$cache/blood/bin/blood" --version 2>/dev/null | grep -qwF "$blood"; then
   # Blood's installer checks the archive's SHA-256 before unpacking.
   dir=$(mktemp -d "$cache/tmp/blood-installer.XXXXXX")
   curl -fsSL -o "$dir/install.sh" \
@@ -18,8 +19,10 @@ if [ ! -x "$cache/blood/bin/blood" ]; then
   sh "$dir/install.sh" --version $blood --root "$cache/blood"
 fi
 
-[ -d "$cache/blood-src" ] ||
+if [ "$(git -C "$cache/blood-src" describe --tags --exact-match 2>/dev/null)" != v$blood ]; then
+  rm -rf "$cache/blood-src"
   git clone -q --depth 1 --branch v$blood https://github.com/anomalyco/blood "$cache/blood-src"
+fi
 
 if [ ! -f "$cache/wgpu-native/lib/libwgpu_native.so" ]; then
   dir=$(mktemp -d "$cache/tmp/wgpu.XXXXXX")
