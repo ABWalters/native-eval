@@ -12,3 +12,12 @@ mkdir -p "$TMPDIR"
 cmake -S "$here" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 cmake --build "$build" -j "${JOBS:-10}"
+
+# The fonts the app names, the same files for both libraries.
+mkdir -p "$cache/rn-host/fonts"
+cp "$here"/node_modules/@expo-google-fonts/inter/{400Regular,500Medium,600SemiBold,700Bold}/*.ttf \
+  "$here"/node_modules/@expo-google-fonts/jetbrains-mono/{400Regular,500Medium}/*.ttf \
+  "$cache/rn-host/fonts/"
+
+CARGO_TARGET_DIR=$cache/rn-host/rune-target cargo build --release \
+  --manifest-path "$here/rune/Cargo.toml"

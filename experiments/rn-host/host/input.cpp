@@ -79,6 +79,7 @@ void Mounting::wheel(float x, float y, float dx, float dy) {
 }
 
 void Mounting::pointer(int phase, Tag tag, float x, float y) {
+  if (getenv("RNHOST_TRACE")) fprintf(stderr, "pointer %d tag %d at %.0f,%.0f\n", phase, tag, x, y);
   if (phase == 0) {
     touched_ = tag;
     auto [ox, oy] = origin(tag);

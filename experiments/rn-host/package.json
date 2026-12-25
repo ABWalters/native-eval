@@ -3,6 +3,8 @@
   "private": true,
   "version": "0.0.0",
   "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "react": "19.3.0",
     "react-native": "0.89.1"
   },
