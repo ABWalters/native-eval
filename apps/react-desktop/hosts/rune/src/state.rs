@@ -45,6 +45,10 @@ impl Host {
                 list.asked = (0, 0);
                 return true;
             }
+            if cmd == "drop" {
+                self.lists.remove(&id);
+                return false;
+            }
             if let (("scroll_to", Some(tx)), true) = ((cmd, tx), self.lists.contains_key(&id)) {
                 match command.y {
                     Some(y) => tx.scroll_to_instant(format!("n{id}"), 0.0, y),
@@ -71,13 +75,14 @@ impl Host {
                 *edit = TextEdit::new(value);
             }
         }
+        // The rows first: they may hold fields or lists of their own.
+        for child in &mut node.children {
+            self.adopt(child);
+        }
         if let Some(sent) = node.props.list {
             let list = self.lists.entry(node.id).or_default();
             list.first = sent.first;
             list.rows = std::mem::take(&mut node.children);
-        }
-        for child in &mut node.children {
-            self.adopt(child);
         }
     }
 
