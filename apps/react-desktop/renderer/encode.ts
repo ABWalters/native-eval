@@ -60,6 +60,12 @@ function layout(style: Props): Props {
     if (value === "100%") out[`${target}_full`] = true;
     else if (target === "w" && percent(value) !== undefined) out.w_frac = percent(value);
   }
+  // Neither host reads the two-sided margin shorthands; an explicit side wins over them.
+  const shorthands = { marginHorizontal: ["ml", "mr"], marginVertical: ["mt", "mb"] };
+  for (const [both, sides] of Object.entries(shorthands)) {
+    const value = style[both];
+    if (typeof value === "number") for (const side of sides) out[side] ??= value;
+  }
   // Single border sides, such as separators and column dividers, each in its own colour.
   for (const side of SIDES) {
     const width = style[`border${side}Width`];
