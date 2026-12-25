@@ -243,7 +243,7 @@ def busy(screen, taps=40):
     screen.sleep(0.3)
     tapped = flips(screen, button, BUTTON, press_button, taps)
 
-    screen.tap(*field, settle=0.5)
+    screen.tap(frame.width // 2, field[1] + 20, settle=0.5)  # inside any padding
 
     def type_key():
         client.key(30, True)  # KEY_A
