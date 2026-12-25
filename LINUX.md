@@ -20,7 +20,7 @@ harness/bench.py          # builds every stack, then measures; about 30 minutes
 | Blood | 10.8 / 9.2 / 3.6 | 408 / 431 | 66 / 72 | 201 / 201 | 0.3 |
 | React + Blood | 16.0 / 13.4 / 5.5 | 237 / 254 | 94 / 108 | 201 / 203 | 0.0 |
 | React + Rune | 69.5 / 55.0 / 24.6 | 70 / 77 | 124 / 139 | 19 / 19 | 0.0 |
-| Tauri | 13.5 / 8.7 / 3.7 | 476 / 491 | 290 / 310 | 39 / 41 | 0.1 |
+| Tauri | 12.3 / 8.1 / 3.4 | 476 / 529 | 289 / 310 | 39 / 41 | 0.0 |
 
 With a patched `wgpu-native` (below), same method:
 
@@ -51,7 +51,7 @@ With a patched `wgpu-native` (below), same method:
 - **Rune starts fastest** (about 55 ms, 70 ms with React on top). React Native's GTK port is the
   slowest at about 645 ms, and the web wrapper is next at 475 ms.
 - **The custom hosts use far less memory** than React Native's port or the web wrapper: 66 to
-  124 MiB on the inbox against 224 and 290.
+  124 MiB on the inbox against 224 and 289.
 - **Tauri's small download depends on the system's WebKitGTK**, which is much larger than any app
   here.
 - **Blood's 200 MiB of GPU memory is a default in `wgpu-native`, not in the app.** `wgpu-native`
@@ -81,7 +81,7 @@ With a patched `wgpu-native` (below), same method:
 | Blood | pinned installer, `wgpu-native`, compiler wrapper, a workspace beside `ui` | 0.9 s | built-in headless scene |
 | React + Blood | Blood's setup plus npm | 4.1 s (rebuilds the host too) | shared checklist on the React side; 4 host draw tests |
 | React + Rune | Rust plus npm | 0.2 s | shared checklist on the React side; no host tests |
-| Tauri | Rust, npm, WebKitGTK and GTK 3 development packages | 7.2 s (web export, then Rust) | none of its own |
+| Tauri | Rust, npm, WebKitGTK and GTK 3 development packages | 7.9 s (web export, then Rust) | none of its own |
 
 The rebuild is the inbox heading changed and changed back, timed by
 [`harness/rebuild-time.py`](harness/rebuild-time.py): a median of four builds, with warm caches.
@@ -99,7 +99,7 @@ from an empty Cargo target directory in under 2 minutes, Tauri in under 1.
 | Blood | partly | unsigned IPA builds | works | pre-alpha language and library; several workarounds |
 | React + Blood | no (use React Native) | not built | works | you own the renderer and the host |
 | React + Rune | no (use React Native) | not built | works, plainer | `rune-embed` cannot express part of the design |
-| Tauri | it is the web app | unknown | works | needs the system's WebKitGTK; 3.0 is an alpha |
+| Tauri | it is the web app | unknown | works | needs the system's WebKitGTK |
 
 iOS "builds" means a device IPA came out of CI; see [RESULTS.md](RESULTS.md#ios) for what that
 does and does not show.

@@ -172,13 +172,15 @@ cell's `just test`.
 | Blood and `ui` | 0.0.19 → 0.0.22 | No app change. The React + Blood host's backport of an idle-redraw fix is in the release, so it was deleted. |
 | Exact | `c91cb6c4` → `a4f99825` (1,638 commits) | No app change. Its build now needs Bun. The three open Linux bugs below are still there. Linux files grew from 86 to 96 MB. |
 | Rune | `42f91591` → `fe9b5cfd` (2,505 commits) | One check failed: a button with its own accessibility label now hides its text from the accessibility tree, so "Copied" was no longer announced. The label now follows the state. The first click is no longer ignored. Linux files grew from 54 to 66 MB, inbox memory from 88 to 97 MiB. |
-| Tauri | 2 → 3.0.0-alpha.7 | Compiled unchanged and then crashed at launch (`RuntimeNotConfigured`): v3 wants a runtime crate added and passed to the builder. `just test tauri` only builds, so it passed. |
+| Tauri | 2.x lockfile → 2.13.1 | No change needed. |
 | Expo, React Native GTK port | `expo` 58.1.4 → 58.1.5, port 0.88.2 → 0.88.3 | No change needed. The port still declares React Native 0.88.1. |
 | QuickJS-ng | 0.18.0 → 0.19.0 | No change needed. |
 | Test and build tools | Playwright 1.66.1, esbuild 0.28, TypeScript 7.1 (React desktop only), RN CLI 21, `wasm-bindgen` 0.2.131 | No change needed. |
 
 **Held back**
 
+- **Tauri 3** is an alpha, so the baseline stays on stable 2.x. When tried (3.0.0-alpha.7), it compiled
+  unchanged and crashed at launch until a runtime crate was added and passed to the builder.
 - **Expo SDK 59** is a [beta](https://expo.dev/changelog/sdk-59-beta) with React Native 0.89, and the
   GTK port has no 0.89. React 19.3.1, React Native Web 0.22, `react-native-svg` 15.16.2 and
   TypeScript 7 stay out of the Expo app for the same reason: SDK 58 does not list them.

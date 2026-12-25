@@ -6,10 +6,9 @@ publish = false
 
 [dependencies]
 # `custom-protocol` serves the embedded web export, as `tauri build` would.
-tauri = { version = "3.0.0-alpha.7", features = ["custom-protocol"] }
-tauri-runtime-wry = "3.0.0-alpha.7"
+tauri = { version = "2", features = ["custom-protocol"] }
 
 [build-dependencies]
-tauri-build = "3.0.0-alpha.5"
+tauri-build = "2"
 
 [workspace]
