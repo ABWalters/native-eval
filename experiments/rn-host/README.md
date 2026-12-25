@@ -46,6 +46,8 @@ queues it, the time its loop then spends on it), **measure** (text layout, on th
 code). Rune's apply only stores the batch: it builds its elements while drawing. GPU driver and
 JavaScript threads are in the process total only.
 
+Results: [RESULTS.md](RESULTS.md).
+
 ## The two drawing libraries
 
 Both use the toolkit's public UI API, unmodified, and load the same Inter and JetBrains Mono files.
