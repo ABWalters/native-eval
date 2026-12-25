@@ -20,7 +20,8 @@ just shot <stack> <target>   # screenshots into harness/shots/
 on GitHub Actions: see below.
 
 `<stack>` can also be `react-blood` or `react-rune` (Linux only): the React Native app's own screens
-drawn by Blood or Rune. See [apps/react-desktop](apps/react-desktop).
+drawn by Blood or Rune. See [apps/react-desktop](apps/react-desktop). `tauri` (Linux only) wraps the React
+Native web build as a [baseline](apps/tauri). Measurements of all seven: [LINUX.md](LINUX.md).
 
 ## iOS
 

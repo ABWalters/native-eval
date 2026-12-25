@@ -3,6 +3,8 @@
 Measured 2026-12-23 on one Arch Linux (Omarchy) x86-64 machine. React Native 0.88.2 / Expo SDK 58,
 Exact 0.1.0 (`c91cb6c4`), Rune `42f91591`, Blood 0.0.19 (early pre-alpha).
 
+Later Linux measurements, with two more React Native variants and a web wrapper: [LINUX.md](LINUX.md).
+
 ## Status
 
 | | Web | Linux | iOS |
