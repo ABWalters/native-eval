@@ -1,0 +1,24 @@
+// 10,000 rows of mixed height (spec/stress.md), in Exact's virtualized list.
+
+type Row = { key: string, colour: string, title: string, body: string[], height: number }
+
+data rows: Row[10000] from "./generated/data.json"
+
+component App:
+  action toEnd:
+    scrollIntoView("rows", "r9999", block="end", behavior="instant")
+  view:
+    column(width="100%", height="100%", background-color="#ffffff"):
+      row(height=56, flex-shrink=0, align-items="center", padding="0 8px"):
+        button(press=toEnd, width=80, height=40, border-width=0, background-color="#ff8800"):
+          text("End")
+      list(id="rows", virtualized=true, listStyle="none", flex=1, min-height=0,
+          estimated-item-height=67):
+        for r in rows key=r.key:
+          row(height=r.height, box-sizing="border-box", padding="8px 8px 0", align-items="flex-start"):
+            view(width=24, height=24, flex-shrink=0, margin-right=8, background-color=r.colour)
+            column():
+              text(r.title, font-size=14, line-height="18px", white-space="nowrap",
+                color="#1a1a1a")
+              for l in r.body key=l:
+                text(l, font-size=14, line-height="18px", white-space="nowrap", color="#737373")

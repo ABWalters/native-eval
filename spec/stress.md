@@ -47,8 +47,21 @@ keyboard protocols.
 ```sh
 harness/stress/run.py                          # every stack and scenario, 5 runs each
 harness/stress/run.py --scenario list rune     # one cell
-harness/stress/stack.sh run rune list          # open it on your own display and try it by hand
+harness/stress/features.py                     # screen reader and text selection, after a run
 ```
+
+## Try it on a real display
+
+Set up the stack once, as in [`LINUX.md`](../LINUX.md), then:
+
+```sh
+just stress rune list    # any stack; list, diff or busy
+```
+
+- **list, diff:** scroll fast with the wheel or touchpad, then press `End`. Look for stutter, blank
+  areas and how long `End` takes.
+- **busy:** type in the yellow field and click the button while the rows change. Look for letters
+  or colours that lag behind.
 
 Scroll input is calibrated first: each toolkit scales it differently, so the harness measures how
 far the content moves and then sends what gives 6,000 px/s.
