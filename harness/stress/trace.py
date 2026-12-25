@@ -54,11 +54,17 @@ def messages(events):
     marks = {k: steps(events, *k) for k in (
         ("js", "committed"), ("js", "encoded"), ("js", "serialised"), ("js", "written"),
         ("host", "line"), ("host", "decoded"), ("host", "applied"), ("host", "drawn"))}
-    count = min(len(marks["js", "written"]), len(marks["host", "applied"]))
     found = []
-    for i in range(count):
-        m = {e: marks[s, e][i][0] for s, e in marks if e != "drawn"}
-        m["bytes"] = marks["js", "written"][i][1]
+    # The nth line the host saw is the nth tree written. A host may skip a tree a newer one has
+    # replaced: that tree counts as applied when the newer one is.
+    for i, (line, _) in enumerate(marks["host", "line"][:len(marks["js", "written"])]):
+        m = {e: marks["js", e][i][0] for e in ("committed", "encoded", "serialised", "written")}
+        m["bytes"], m["line"] = marks["js", "written"][i][1], line
+        for step, since in (("decoded", line), ("applied", line)):
+            mark = after(marks["host", step], since)
+            m[step] = mark[0] if mark else None
+        if m["applied"] is None:
+            continue
         drawn = after(marks["host", "drawn"], m["applied"])
         m["drawn"] = drawn[0] if drawn else None
         found.append(m)
