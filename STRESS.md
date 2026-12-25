@@ -1,8 +1,9 @@
 # Stress results
 
 Three demanding screens in all seven stacks, on Linux. **All seven keep up with 30 row updates a
-second and drop no input. They differ in long lists:** Rune, Blood and React Native GTK scroll and
-jump smoothly, Tauri does with some late frames, and the other three have a real problem.
+second and drop no input. They differ in long lists:** Rune, Blood, React Native GTK and both React
+hosts scroll and jump smoothly, Tauri does with some late frames, and Exact cannot reliably jump to
+the end.
 
 The screens are defined in [spec/stress.md](spec/stress.md), which also says how each number is
 taken and **what it does not mean**. In short: a headless compositor on one machine, medians of 5
@@ -15,10 +16,8 @@ yourself: `just stress rune list`.
 - **Blood** jumps fastest (4 to 6 ms) and uses the least memory, plus about 200 MiB of GPU memory.
 - **React Native GTK** works with the stock `FlatList`, with one gap over 25 ms in each scroll.
 - **Exact** cannot reliably jump to the end of a virtualised list: it stops some rows short.
-- **React+Blood** manages 34 to 46 frames/s on the long screens, and its tap and key delay is about
-  90 ms, against 11 to 33 ms elsewhere.
-- **React+Rune** has no virtual list: all rows exist, so it needs 0.6 to 1 GiB, and jump to end
-  does not work.
+- **React+Blood and React+Rune** scroll without a late frame. A jump takes 35 to 53 ms, against 4
+  to 28 ms in the pure hosts, because React has to send the rows. A tap takes 29 ms.
 - **Tauri** works throughout, with the most memory of the stacks that virtualise.
 
 ### Huge list: 10,000 rows
@@ -29,8 +28,8 @@ yourself: `just stress rune list`.
 | Exact | 208 | 62 | 16 | 3 | **fails** | 88 → 102 | 10 |
 | Rune | 40 | 62 | 16 | 0 | 28 | 108 → 127 | 19 |
 | Blood | 423 | 62 | 16 | 0 | 4 | 67 → 71 | 201 |
-| React+Blood | 271 | 46 | 32 | 71 | 53 | 117 → 102 | 201 |
-| React+Rune | 1,756 | 62 | 16 | 0 | **fails** | 623 → 688 | 17 |
+| React+Blood | 239 | 62 | 16 | 0 | 36 | 118 → 118 | 201 |
+| React+Rune | 139 | 62 | 16 | 0 | 53 | 151 → 168 | 19 |
 | Tauri | 446 | 59 | 32 | 17 | 50 | 312 → 583 | 50 |
 
 ### Huge diff: 20,000 lines
@@ -41,8 +40,8 @@ yourself: `just stress rune list`.
 | Exact | 239 | 53 | 32 | 47 | **fails** | 108 → 125 | 10 |
 | Rune | 64 | 62 | 16 | 0 | 11 | 132 → 137 | 19 |
 | Blood | 442 | 62 | 16 | 0 | 6 | 76 → 80 | 201 |
-| React+Blood | 306 | 34 | 65 | 85 | 86 | 138 → 126 | 201 |
-| React+Rune | 3,236 | 51 | 33 | 55 | **fails** | 963 → 1,077 | 17 |
+| React+Blood | 269 | 63 | 16 | 0 | 35 | 156 → 142 | 201 |
+| React+Rune | 189 | 62 | 16 | 0 | 37 | 181 → 171 | 19 |
 | Tauri | 528 | 60 | 16 | 13 | 66 | 417 → 713 | 41 |
 
 ### Busy interaction: rows change 30 times a second
@@ -53,8 +52,8 @@ yourself: `just stress rune list`.
 | Exact | 23 / 36 | 27 / 43 | 31 | 83 | 8 |
 | Rune | 24 / 34 | 12 / 18 | 30 | 96 | 19 |
 | Blood | 11 / 28 | 11 / 24 | 30 | 69 | 201 |
-| React+Blood | 89 / 115 | 89 / 124 | 30 | 84 | 201 |
-| React+Rune | 33 / 42 | 33 / 41 | 30 | 111 | 19 |
+| React+Blood | 29 / 45 | 31 / 43 | 30 | 84 | 201 |
+| React+Rune | 29 / 42 | 29 / 42 | 30 | 112 | 19 |
 | Tauri | 21 / 38 | 20 / 38 | 30 | 299 | 33 |
 
 In the busy screen Rune shows the first change after 24 ms but reaches the new button colour after
@@ -70,8 +69,8 @@ about 308 ms, because it fades colour changes by default.
 | Exact | built in, jump unreliable | yes | yes | yes |
 | Rune | built in (`virtual_rows`) | yes | no | yes |
 | Blood | building block (`VList`): the app tracks heights and feeds it the wheel | **no** | no | **boxes** |
-| React+Blood | **hand-rolled**, and the host had to be patched to report the wheel and to scroll by the pixel | **no** | no | **boxes** |
-| React+Rune | **none**, cannot be hand-rolled: no scroll events reach React | yes | no | yes |
+| React+Blood | built in (`FlatList`, this repo's, on Blood's `VList`) | **no** | no | **boxes** |
+| React+Rune | built in (`FlatList`, this repo's, on Rune's `virtual_rows`) | yes | no | yes |
 | Tauri | built in (`FlatList` on the web) | yes | yes | yes |
 
 "No" for selection means a drag did nothing in these apps, which use each stack's default text. It
@@ -88,8 +87,8 @@ well non-Latin scripts render. None of the three screens needs them.
 | Exact | 128 | The Linux engine refuses some layouts that look valid, and a text field ignores its fill colour. Errors are clear. |
 | Rune | 250 | Little. |
 | Blood | 254 | The app handles scrolling itself. More code for the same screens. |
-| React+Blood | 257 | No `FlatList` or `setInterval`; the host had to be patched for the wheel and for partly scrolled rows. |
-| React+Rune | 200 | No `FlatList` or `setInterval`; one colour per text, so syntax colouring is lost; the host refuses trees over 100,000 nodes. |
+| React+Blood | 194 | No `setInterval`. `FlatList` and the host are this repo's code, not counted. |
+| React+Rune | 194 | As React+Blood. |
 | Tauri | 194 | Little. Leading spaces in code need `white-space: pre` on the web. |
 
 The React stacks share their screens, so their line counts overlap. Line counts are a rough guide:
@@ -97,8 +96,24 @@ they leave out manifests and build scripts.
 
 ## Limits of this run
 
-- Exact's jump and React+Rune's jump are failures of these apps as written. The causes were not
-  established: Exact's app uses the documented `scrollIntoView(list, key)`.
+- Exact's jump is a failure of this app as written. The cause was not established: the app uses
+  the documented `scrollIntoView(list, key)`.
 - Scroll speed is calibrated to 6,000 px/s.
 - Raw numbers: [harness/stress/results.json](harness/stress/results.json). Versions: those in the
   lockfiles and setup scripts; Tauri is the stable 2.13.1.
+
+## Why the React hosts were slower, and what changed
+
+The first run of these screens had React+Blood at 46 and 34 frames/s with a 89 ms tap, and
+React+Rune at 1.8 to 3.2 s to first rows, 0.6 to 1 GiB, and no jump to end. Single traced runs
+(`harness/stress/trace.py`) showed where the time went:
+
+| Cost | Measured | Change |
+|---|---|---|
+| React+Blood read 4 KiB of the pipe per frame, so trees queued | 45 ms of an 85 ms tap | read all of it on each wake |
+| React+Rune sent every row: 6 and 13.5 MiB trees | list: React 0.5 s, encoding 0.7 s, layout 0.7 s of 2.1 s | virtualised `FlatList` |
+| React+Blood scrolled through React, a tree per step | scrolling lag 74 to 139 ms | the host scrolls; React is asked for rows |
+| React+Rune's host was `rune-embed`, with no virtual list | jump to end failed | own host on `virtual_rows` |
+
+Encoding and stringifying a screenful took 1 to 10 ms, so trees are still sent whole, without
+incremental updates.
