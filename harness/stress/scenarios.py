@@ -124,11 +124,11 @@ def calibrate(screen, x, total, tops, notch):
     def here():
         return position(visible_rows(screen.client.frame, x, total), tops)
 
-    before, sent = here(), 0.0
+    before, sent, step = here(), 0, 1 if notch else 4
     for _ in range(5):
         for _ in range(4):
-            screen.client.wheel(4, notch)
-            sent += 4
+            screen.client.wheel(step, notch)
+            sent += step
             screen.sleep(0.05)
         screen.sleep(0.8)
         if here() - before > 40:
@@ -160,7 +160,12 @@ def scroll(screen, scenario, tops, notch=False):
         due = start + tick / SCROLL_HZ
         while (left := due - time.monotonic()) > 0:
             screen.pump(left)
-        screen.client.wheel(delta, notch)
+        if notch:  # whole notches only: send them as often as the speed asks
+            steps = int((tick + 1) * delta) - int(tick * delta)
+            if steps:
+                screen.client.wheel(steps, notch)
+        else:
+            screen.client.wheel(delta, notch)
         screen.pump(0)
     end = time.monotonic()
     screen.sleep(1.0)

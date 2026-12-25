@@ -168,13 +168,13 @@ class Client:
         self.send(self.pointer, 2, struct.pack("=III", now_ms(), 0x110, int(down)))
         self.send(self.pointer, 4)
 
-    def wheel(self, pixels, notch):
-        """Scrolls down. `notch` sends a mouse wheel step, otherwise a continuous delta."""
-        self.send(self.pointer, 5, struct.pack("=I", 0 if notch else 2))
-        value = struct.pack("=i", int(pixels * 256))
+    def wheel(self, amount, notch):
+        """Scrolls down by `amount`: pixels of continuous delta, or whole mouse wheel notches."""
+        self.send(self.pointer, 5, struct.pack("=I", 0 if notch else 2))  # axis_source
+        value = struct.pack("=i", int(amount * (15 if notch else 1) * 256))
         if notch:
-            steps = struct.pack("=i", 1 if pixels > 0 else -1)
-            self.send(self.pointer, 7, struct.pack("=II", now_ms(), 0) + value + steps)
+            body = struct.pack("=II", now_ms(), 0) + value + struct.pack("=i", int(amount))
+            self.send(self.pointer, 7, body)  # axis_discrete
         else:
             self.send(self.pointer, 3, struct.pack("=II", now_ms(), 0) + value)
         self.send(self.pointer, 4)
