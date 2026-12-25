@@ -1,0 +1,14 @@
+{
+  "files_mb": 199.463584,
+  "stripped_mb": 61.436888,
+  "gzip_mb": 25.54941,
+  "startup_ms": 288.99190823722165,
+  "startup_p95_ms": 320.7113020180259,
+  "inbox_pss_mib": 133.5263671875,
+  "inbox_private_mib": 110.75,
+  "inbox_gpu_mib": 37,
+  "diff_pss_mib": 154.4638671875,
+  "diff_private_mib": 131.66796875,
+  "diff_gpu_mib": 37,
+  "idle_cpu_percent": 0.06663457448941884
+}
