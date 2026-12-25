@@ -31,7 +31,7 @@ yourself: `just stress rune list`.
 | Blood | 423 | 62 | 16 | 0 | 4 | 67 → 71 | 201 |
 | React+Blood | 271 | 46 | 32 | 71 | 53 | 117 → 102 | 201 |
 | React+Rune | 1,756 | 62 | 16 | 0 | **fails** | 623 → 688 | 17 |
-| Tauri | 452 | 59 | 32 | 18 | 39 | 313 → 586 | 50 |
+| Tauri | 446 | 59 | 32 | 17 | 50 | 312 → 583 | 50 |
 
 ### Huge diff: 20,000 lines
 
@@ -43,7 +43,7 @@ yourself: `just stress rune list`.
 | Blood | 442 | 62 | 16 | 0 | 6 | 76 → 80 | 201 |
 | React+Blood | 306 | 34 | 65 | 85 | 86 | 138 → 126 | 201 |
 | React+Rune | 3,236 | 51 | 33 | 55 | **fails** | 963 → 1,077 | 17 |
-| Tauri | 519 | 59 | 32 | 15 | 59 | 446 → 711 | 41 |
+| Tauri | 528 | 60 | 16 | 13 | 66 | 417 → 713 | 41 |
 
 ### Busy interaction: rows change 30 times a second
 
@@ -55,7 +55,7 @@ yourself: `just stress rune list`.
 | Blood | 11 / 28 | 11 / 24 | 30 | 69 | 201 |
 | React+Blood | 89 / 115 | 89 / 124 | 30 | 84 | 201 |
 | React+Rune | 33 / 42 | 33 / 41 | 30 | 111 | 19 |
-| Tauri | 21 / 38 | 19 / 38 | 30 | 307 | 33 |
+| Tauri | 21 / 38 | 20 / 38 | 30 | 299 | 33 |
 
 In the busy screen Rune shows the first change after 24 ms but reaches the new button colour after
 about 308 ms, because it fades colour changes by default.
@@ -100,5 +100,5 @@ they leave out manifests and build scripts.
 - Exact's jump and React+Rune's jump are failures of these apps as written. The causes were not
   established: Exact's app uses the documented `scrollIntoView(list, key)`.
 - Scroll speed is calibrated to 6,000 px/s.
-- Raw numbers: [harness/stress/results.json](harness/stress/results.json). Versions: those of the
-  upgrade to the latest upstream releases.
+- Raw numbers: [harness/stress/results.json](harness/stress/results.json). Versions: those in the
+  lockfiles and setup scripts; Tauri is the stable 2.13.1.

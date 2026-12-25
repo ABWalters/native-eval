@@ -145,26 +145,26 @@
       }
     },
     "tauri": {
-      "first_rows_ms": 451.6,
+      "first_rows_ms": 446.4,
       "start_memory": {
-        "pss_mib": 313.4,
+        "pss_mib": 312.2,
         "gpu_mib": 45
       },
       "scroll": {
-        "frames_per_s": 58.7,
+        "frames_per_s": 58.9,
         "frame_ms": {
           "median": 16.1,
           "p95": 32.2,
-          "max": 48.2
+          "max": 32.5
         },
-        "gaps_over_25ms": 18,
+        "gaps_over_25ms": 17,
         "blank_frames": 0,
         "px_per_s": 6009.9,
         "px_per_input_unit": 4.0
       },
-      "jump_to_end_ms": 39.2,
+      "jump_to_end_ms": 50.2,
       "end_memory": {
-        "pss_mib": 585.5,
+        "pss_mib": 583.3,
         "gpu_mib": 50
       }
     }
@@ -315,26 +315,26 @@
       }
     },
     "tauri": {
-      "first_rows_ms": 519.0,
+      "first_rows_ms": 527.8,
       "start_memory": {
-        "pss_mib": 446.0,
+        "pss_mib": 417.2,
         "gpu_mib": 37
       },
       "scroll": {
-        "frames_per_s": 59.3,
+        "frames_per_s": 59.7,
         "frame_ms": {
           "median": 16.1,
-          "p95": 32.1,
-          "max": 32.4
+          "p95": 16.3,
+          "max": 32.6
         },
-        "gaps_over_25ms": 15,
+        "gaps_over_25ms": 13,
         "blank_frames": 0,
         "px_per_s": 6009.9,
         "px_per_input_unit": 4.0
       },
-      "jump_to_end_ms": 58.9,
+      "jump_to_end_ms": 66.5,
       "end_memory": {
-        "pss_mib": 710.8,
+        "pss_mib": 712.7,
         "gpu_mib": 41
       }
     }
@@ -569,40 +569,40 @@
       }
     },
     "tauri": {
-      "first_rows_ms": 399.3,
+      "first_rows_ms": 397.8,
       "start_memory": {
-        "pss_mib": 256.0,
+        "pss_mib": 255.1,
         "gpu_mib": 30
       },
-      "row_updates_per_s": 30.0,
+      "row_updates_per_s": 30.3,
       "tap": {
         "ms": {
-          "median": 21.0,
-          "p95": 37.6,
-          "max": 41.4
+          "median": 21.3,
+          "p95": 38.4,
+          "max": 40.9
         },
         "settled_ms": {
-          "median": 21.0,
-          "p95": 37.6,
-          "max": 41.4
+          "median": 21.3,
+          "p95": 38.4,
+          "max": 40.9
         },
         "missed": 0
       },
       "key": {
         "ms": {
-          "median": 19.3,
-          "p95": 38.1,
-          "max": 39.7
+          "median": 19.8,
+          "p95": 38.2,
+          "max": 39.9
         },
         "settled_ms": {
-          "median": 19.3,
-          "p95": 38.1,
-          "max": 39.7
+          "median": 19.8,
+          "p95": 38.2,
+          "max": 39.9
         },
         "missed": 0
       },
       "end_memory": {
-        "pss_mib": 307.0,
+        "pss_mib": 298.8,
         "gpu_mib": 33
       }
     }
