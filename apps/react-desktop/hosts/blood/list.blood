@@ -19,7 +19,16 @@ pub struct Rows {
 
 /// What a list node shows this frame; the host adds it to React's tree.
 @derive(std.Json)
-pub struct Window { first: u64, end: u64, anchor: u64, top: f32, count: u64, view: f32 }
+pub struct Window {
+    first: u64
+    end: u64
+    anchor: u64
+    top: f32
+    count: u64
+    view: f32
+    /// Of rows `first..end`.
+    heights: Vec<f32>
+}
 
 fn vlist(heights: Vec<f32>, view: f32, offset: i64) -> ui.VList {
     let units: Vec<i64> = []
@@ -50,6 +59,13 @@ pub fn set_heights(mut lists: Vec<Rows>, id: u64, heights: Vec<f32>) {
     } else {
         let list = vlist(heights.clone(), WINDOW_HEIGHT, 0i64)
         lists.push(Rows { id, heights: heights.clone(), view: WINDOW_HEIGHT, list })
+    }
+}
+
+/// React removed list `id`.
+pub fn drop_list(mut lists: Vec<Rows>, id: u64) {
+    if find(lists, id) is .Some(i) {
+        try { let _ = lists.remove(i)? } catch { std.NotFound {} => {} }
     }
 }
 
@@ -84,7 +100,11 @@ pub fn place(mut n: Node, mut lists: Vec<Rows>, height: f32, mut out: std.bytes.
             let view = lists[i].measured ?? height
             fit(mut lists[i], view)
             let at = lists[i].list.shown()
-            n.window = .Some(Window { first: at.first, end: at.end, anchor: at.anchor, top: at.top, count: at.count, view })
+            let heights: Vec<f32> = []
+            for row in at.first..at.end {
+                heights.push(lists[i].heights[row])
+            }
+            n.window = .Some(Window { first: at.first, end: at.end, anchor: at.anchor, top: at.top, count: at.count, view, heights })
             ask(mut lists[i], at.first, at.end, sent.first, sent.first + n.children.len(), mut out)
         }
         return
@@ -133,6 +153,10 @@ pub fn draw_list(mut v: ui.View<Msg>, n: Node, window: Window, sent_first: u64, 
         for i in window.first..window.end {
             if i >= sent_first && i - sent_first < n.children.len() {
                 draw_node(mut v, n.children[i - sent_first], c)
+            } else {
+                // Real ids, and those made from them, stay below this offset.
+                let height = ui.Sizing.Fixed { pt: window.heights[i - window.first] }
+                v.col_ix(5000000000u64 + i, ui.Box { h: height }) { mut v => }
             }
         }
         v.end(move group)

@@ -55,6 +55,7 @@ fn take(mut s: State, line: [u8]) needs { std.sys.Stdio } {
         if command.id is .Some(id) && command.cmd is .Some(cmd) {
             if command.heights is .Some(heights) { set_heights(mut s.lists, id, heights.clone()) }
             if cmd == "scroll_to" { scroll_list(mut s.lists, id, command.y) }
+            if cmd == "drop" { drop_list(mut s.lists, id) }
         }
         if command.tree is .Some(tree) {
             let next = tree.clone()

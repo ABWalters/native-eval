@@ -165,7 +165,8 @@ const host = {
   detachDeletedInstance(instance: Instance) {
     presses.delete(instance.id);
     inputs.delete(instance.id);
-    lists.delete(instance.id);
+    // The host keeps a list's rows until told otherwise.
+    if (lists.delete(instance.id)) send({ cmd: "drop", id: instance.id });
   },
 } satisfies SupportedHostConfig;
 
