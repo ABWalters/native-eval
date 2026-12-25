@@ -3,7 +3,7 @@
 
 usage: harness/stress/run.py [--runs N] [--out FILE] [--scenario S]... [stack ...]
 
-Each stack is built by harness/stress/stack.sh. The desktop session is not touched.
+Each stack is built by harness/stress/stack.sh. The desktop session and its buses are not touched (isolate.py).
 """
 import argparse
 import itertools
@@ -21,6 +21,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 
 import bench as base  # harness/bench.py: the private sway and the memory reading  # noqa: E402
 import scenarios  # noqa: E402
+from isolate import isolate  # noqa: E402
 from wayland import Client  # noqa: E402
 
 STACKS = base.STACKS
@@ -100,6 +101,7 @@ def main():
                         help="scroll with mouse wheel steps, not continuous deltas")
     parser.add_argument("--out", type=Path, help="also write the results as JSON")
     args = parser.parse_args()
+    isolate()
     chosen = args.scenario or SCENARIOS
     for scenario in chosen:
         for stack in args.stacks:

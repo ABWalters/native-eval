@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Usage: harness/window-shot.sh OUT.png COMMAND [ARG...]
 # Runs COMMAND as a real Wayland window in a private headless sway at 390x844, captures it and
-# stops both. It does not touch the desktop session, so it works with the screen locked.
+# stops both. It does not touch the desktop session or its buses, so it works with the screen locked.
 # SETTLE (seconds, default 3) is the wait after the window appears. TAP="x y;x y" then clicks
 # those points before the capture; PASTE_TO=file then saves the clipboard.
 set -euo pipefail
+# Its own D-Bus session too, so the app cannot reach the desktop's buses (`stress/isolate.py`).
+[ -n "${STRESS_ISOLATED:-}" ] || exec "$(dirname "$0")/stress/isolate.py" "$0" "$@"
 out=$1; shift
 mkdir -p "$(dirname "$out")"
 # A private runtime dir keeps the compositor's sockets apart from the desktop session's.

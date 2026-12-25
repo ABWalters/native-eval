@@ -49,6 +49,7 @@ keyboard protocols.
 harness/stress/run.py                          # every stack and scenario, 5 runs each
 harness/stress/run.py --scenario list rune     # one cell
 harness/stress/features.py                     # screen reader and text selection, after a run
+harness/stress/isolate.py COMMAND              # run any test this way
 ```
 
 ## Try it on a real display
@@ -63,6 +64,10 @@ just stress rune list    # any stack; list, diff or busy
   areas and how long `End` takes.
 - **busy:** type in the yellow field and click the button while the rows change. Look for letters
   or colours that lag behind.
+
+Both scripts first start themselves again under [`isolate.py`](../harness/stress/isolate.py): a
+D-Bus session bus on which nothing can be activated, and a runtime directory of their own, so that
+no test reaches the desktop's buses or displays.
 
 Scroll input is calibrated first: each toolkit scales it differently, so the harness measures how
 far the content moves and then sends what gives 6,000 px/s.
