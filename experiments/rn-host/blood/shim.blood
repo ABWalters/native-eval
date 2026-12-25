@@ -6,6 +6,7 @@ pub extern service Shim {
     fn waiting() -> u64 = "rn_shim_waiting"
     fn ready(host: u64) -> u64 = "rn_shim_ready"
     fn drain() -> u64 = "rn_shim_drain"
+    fn applying(start: u64) -> u64 = "rn_shim_applying"
     fn pending() -> u64 = "rn_shim_pending"
     fn take(mut words: [i32], mut blob: [u8]) -> u64 = "rn_shim_take"
     fn quitting() -> u64 = "rn_shim_quitting"

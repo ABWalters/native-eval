@@ -1,12 +1,15 @@
 // usage: rnhost <librn_*.so> <bundle> [--size WxH] [--title T]
 // Environment: RNHOST_RELOADS=n reloads the app n times once it shows RNHOST_READY, then quits.
-// RNHOST_STATS=file writes the timings there on exit.
+// RNHOST_STATS=file writes the CPU times there on SIGUSR1 and on exit. RNHOST_BOXES=file writes
+// the mounted boxes there after each change.
 #include "runtime.h"
 
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include <csignal>
 #include <cstring>
+#include <thread>
 
 namespace rnhost {
 namespace {
@@ -28,10 +31,17 @@ void checkReload(App &app) {
   app.runtime->reload();
 }
 
+// Counts the drawing thread's CPU time inside the host.
+struct InHost {
+  uint64_t start = cpuNs();
+  ~InHost() { stats.callbackNs += cpuNs() - start; }
+};
+
 // Every callback ends here: the queued work runs, which includes sending events.
 void settle(App &app) { mainQueue.drain(); }
 
 void onResize(void *ctx, int32_t width, int32_t height, float scale) {
+  InHost timed;
   auto &app = *static_cast<App *>(ctx);
   if (app.runtime) return;
   app.screen = {static_cast<float>(width) / RN_UNIT, static_cast<float>(height) / RN_UNIT, scale};
@@ -41,6 +51,7 @@ void onResize(void *ctx, int32_t width, int32_t height, float scale) {
 }
 
 void onWake(void *ctx) {
+  InHost timed;
   auto &app = *static_cast<App *>(ctx);
   settle(app);
   checkReload(app);
@@ -49,31 +60,30 @@ void onWake(void *ctx) {
 float points(int32_t v) { return static_cast<float>(v) / RN_UNIT; }
 
 void onPointer(void *ctx, int32_t phase, int32_t tag, int32_t x, int32_t y) {
+  InHost timed;
   auto &app = *static_cast<App *>(ctx);
   app.mounting.pointer(phase, tag, points(x), points(y));
   settle(app);
 }
 void onWheel(void *ctx, int32_t x, int32_t y, int32_t dx, int32_t dy) {
+  InHost timed;
   auto &app = *static_cast<App *>(ctx);
-  auto start = nowNs();
   app.mounting.wheel(points(x), points(y), points(dx), points(dy));
-  stats.applyNs += nowNs() - start;
   settle(app);
 }
 void onText(void *ctx, int32_t tag, const uint8_t *utf8, uint32_t len) {
+  InHost timed;
   auto &app = *static_cast<App *>(ctx);
   app.mounting.text(tag, std::string(reinterpret_cast<const char *>(utf8), len));
   settle(app);
 }
 void onFocus(void *ctx, int32_t tag, int32_t focused) {
+  InHost timed;
   auto &app = *static_cast<App *>(ctx);
   app.mounting.focus(tag, focused != 0);
   settle(app);
 }
-void onFrame(void *, int64_t ns) {
-  stats.drawNs += ns;
-  stats.frames++;
-}
+void onApplied(void *, int64_t ns) { stats.applyNs += ns; }
 void onClosed(void *) { backend.quit(); }
 
 template <typename T>
@@ -85,15 +95,38 @@ void load(void *library, T &target, const char *name) {
   }
 }
 
+clockid_t drawingClock;
+
+// Draw is what the drawing thread spent outside the host's callbacks and not applying.
 void writeStats(const char *path) {
-  FILE *file = fopen(path, "w");
+  auto drawing = cpuNs(drawingClock);
+  uint64_t apply = stats.applyNs, inside = stats.callbackApplyNs, callbacks = stats.callbackNs;
+  uint64_t deferred = apply - inside;
+  uint64_t other = callbacks + deferred;
+  std::string part = std::string(path) + ".part";
+  FILE *file = fopen(part.c_str(), "w");
   if (!file) return;
   fprintf(file,
-          "{\"apply_ns\": %lu, \"measure_ns\": %lu, \"draw_ns\": %lu, \"applies\": %lu, "
-          "\"measures\": %lu, \"frames\": %lu}\n",
-          stats.applyNs.load(), stats.measureNs.load(), stats.drawNs.load(), stats.applies.load(),
-          stats.measures.load(), stats.frames.load());
+          "{\"apply_ns\": %lu, \"measure_ns\": %lu, \"draw_ns\": %lu, \"host_ns\": %lu, "
+          "\"drawing_thread_ns\": %lu, \"process_ns\": %lu, \"applies\": %lu, \"measures\": %lu}\n",
+          apply, stats.measureNs.load(), drawing > other ? drawing - other : 0,
+          callbacks > inside ? callbacks - inside : 0, drawing, cpuNs(CLOCK_PROCESS_CPUTIME_ID),
+          stats.applies.load(), stats.measures.load());
   fclose(file);
+  rename(part.c_str(), path);
+}
+
+// Call before any other thread starts, so that all of them leave SIGUSR1 to this one.
+void watchStats(const char *path) {
+  pthread_getcpuclockid(pthread_self(), &drawingClock);
+  sigset_t set;
+  sigemptyset(&set);
+  sigaddset(&set, SIGUSR1);
+  pthread_sigmask(SIG_BLOCK, &set, nullptr);
+  std::thread([set, path] {
+    int signal = 0;
+    while (sigwait(&set, &signal) == 0) writeStats(path);
+  }).detach();
 }
 
 }  // namespace
@@ -111,6 +144,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[i], "--size")) sscanf(argv[i + 1], "%ux%u", &width, &height);
     if (!strcmp(argv[i], "--title")) title = argv[i + 1];
   }
+  if (const char *path = getenv("RNHOST_STATS")) watchStats(path);
   void *library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
   if (!library) {
     fprintf(stderr, "%s\n", dlerror());
@@ -130,7 +164,13 @@ int main(int argc, char **argv) {
   if (const char *n = getenv("RNHOST_RELOADS")) app->reloads = atoi(n);
   if (const char *r = getenv("RNHOST_READY")) app->ready = r;
   rn_callbacks callbacks{app,     onResize, onWake,  onPointer, onWheel,
-                         onText,  onFocus,  onFrame, onClosed};
+                         onText,  onFocus,  onApplied, onClosed};
+  // A toolkit may call exit() inside run(), as Rune does when its compositor goes away. Leave
+  // before C++ globals are destroyed under the JavaScript thread. A failure status is lost here.
+  std::atexit([] {
+    fflush(nullptr);
+    _exit(1);
+  });
   int status = backend.run(&callbacks, width, height,
                            reinterpret_cast<const uint8_t *>(title.data()), title.size());
   if (const char *path = getenv("RNHOST_STATS")) writeStats(path);

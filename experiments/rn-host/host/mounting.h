@@ -46,6 +46,7 @@ class Mounting {
   void encodeInput(Batch &batch, Node &node);
   void scrollTo(Batch &batch, Node &node, float x, float y, bool force);
   void send(Batch &batch);
+  void writeBoxes(const char *path) const;
   std::pair<float, float> origin(facebook::react::Tag tag);
   facebook::react::Tag hit(facebook::react::Tag tag, float x, float y);
 

@@ -72,8 +72,9 @@ typedef struct rn_callbacks {
   /* The text of a field changed by the user. */
   void (*text)(void *ctx, int32_t tag, const uint8_t *utf8, uint32_t len);
   void (*focus)(void *ctx, int32_t tag, int32_t focused);
-  /* A frame was drawn after an apply, in this many nanoseconds of the drawing thread. */
-  void (*frame)(void *ctx, int64_t draw_ns);
+  /* For the benchmarks: a library that only queues in apply() reports here the drawing thread CPU
+   * time it later spent carrying the batches out. */
+  void (*applied)(void *ctx, int64_t cpu_ns);
   void (*closed)(void *ctx);
 } rn_callbacks;
 

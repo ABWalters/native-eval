@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
 
@@ -155,6 +156,21 @@ uint64_t rn_shim_drain(void) {
 }
 
 /* The sizes of the oldest batch: words in the high half, bytes in the low. 0 when there is none. */
+static int64_t thread_cpu_ns(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+  return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+static int64_t applying_since;
+
+/* Around Blood's carrying out of the queued batches, to report its CPU time. */
+uint64_t rn_shim_applying(uint64_t start) {
+  if (start) applying_since = thread_cpu_ns();
+  else callbacks.applied(callbacks.ctx, thread_cpu_ns() - applying_since);
+  return 0;
+}
+
 uint64_t rn_shim_pending(void) {
   return first ? (uint64_t)first->nwords << 32 | first->nbytes : 0;
 }

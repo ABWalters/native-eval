@@ -106,11 +106,11 @@ TextMeasurement TextLayoutManager::measure(const AttributedStringBox &box,
         rnhost::encodeText(batch, text, paragraph, 0, 0, 0, 0);
         auto max = constraints.maximumSize.width;
         int32_t width = 0, height = 0;
-        auto start = rnhost::nowNs();
+        auto start = rnhost::cpuNs();
         rnhost::backend.measure(
             batch.words.data(), batch.words.size(), batch.blob.data(), batch.blob.size(),
             std::isfinite(max) ? static_cast<int32_t>(rnhost::units(max)) : -1, &width, &height);
-        rnhost::stats.measureNs += rnhost::nowNs() - start;
+        rnhost::stats.measureNs += rnhost::cpuNs() - start;
         rnhost::stats.measures++;
         TextMeasurement result;
         result.size = {static_cast<Float>(width) / RN_UNIT, static_cast<Float>(height) / RN_UNIT};

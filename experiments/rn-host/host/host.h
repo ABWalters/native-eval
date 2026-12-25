@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -25,20 +26,21 @@ struct Backend {
   void (*quit)();
 };
 
-// Time spent per part, for the benchmarks. `measure` runs on the JavaScript thread.
+// CPU time per part, for the benchmarks. `apply` and `callbacks` are the drawing thread's, the first
+// being inside the second unless the library applies later. `measure` runs on the JavaScript thread.
 struct Stats {
-  std::atomic<uint64_t> applyNs{0}, measureNs{0}, drawNs{0};
-  std::atomic<uint64_t> applies{0}, measures{0}, frames{0};
+  std::atomic<uint64_t> applyNs{0}, callbackApplyNs{0}, callbackNs{0}, measureNs{0};
+  std::atomic<uint64_t> applies{0}, measures{0};
 };
 
 inline Backend backend;
 inline MainQueue mainQueue;
 inline Stats stats;
 
-inline uint64_t nowNs() {
-  return std::chrono::duration_cast<std::chrono::nanoseconds>(
-             std::chrono::steady_clock::now().time_since_epoch())
-      .count();
+inline uint64_t cpuNs(clockid_t clock = CLOCK_THREAD_CPUTIME_ID) {
+  timespec t{};
+  clock_gettime(clock, &t);
+  return static_cast<uint64_t>(t.tv_sec) * 1000000000u + t.tv_nsec;
 }
 
 inline uint32_t units(float points) {

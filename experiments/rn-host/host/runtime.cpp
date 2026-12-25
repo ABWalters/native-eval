@@ -76,10 +76,8 @@ class Delegate : public SchedulerDelegate {
       const std::shared_ptr<const MountingCoordinator> &coordinator) override {
     mainQueue.post([this, coordinator, alive = alive] {
       if (!*alive) return;
-      auto start = nowNs();
       if (auto transaction = coordinator->pullTransaction()) {
         mounting_.apply(*transaction);
-        stats.applyNs += nowNs() - start;
         scheduler->reportMount(coordinator->getSurfaceId());
       }
     });

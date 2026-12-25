@@ -16,7 +16,7 @@ pub struct Callbacks {
     pub wheel: unsafe extern "C" fn(*mut c_void, i32, i32, i32, i32),
     pub text: unsafe extern "C" fn(*mut c_void, i32, *const u8, u32),
     pub focus: unsafe extern "C" fn(*mut c_void, i32, i32),
-    pub frame: unsafe extern "C" fn(*mut c_void, i64),
+    pub applied: unsafe extern "C" fn(*mut c_void, i64),
     pub closed: unsafe extern "C" fn(*mut c_void),
 }
 

@@ -43,7 +43,11 @@ bool Mounting::hasText(const std::string &needle) const {
 
 void Mounting::send(Batch &batch) {
   if (batch.words.empty()) return;
+  auto start = cpuNs();
   backend.apply(batch.words.data(), batch.words.size(), batch.blob.data(), batch.blob.size());
+  auto spent = cpuNs() - start;
+  stats.applyNs += spent;
+  stats.callbackApplyNs += spent;
   stats.applies++;
 }
 
@@ -217,6 +221,27 @@ void Mounting::apply(const MountingTransaction &transaction) {
     }
   }
   send(batch);
+  if (const char *path = getenv("RNHOST_BOXES")) writeBoxes(path);
+}
+
+// One line per node in tree order: depth, kind, then its box in points from the window's corner,
+// before any scrolling.
+void Mounting::writeBoxes(const char *path) const {
+  FILE *file = fopen(path, "w");
+  if (!file) return;
+  std::function<void(Tag, int, float, float)> walk = [&](Tag tag, int depth, float x, float y) {
+    auto found = nodes_.find(tag);
+    if (found == nodes_.end()) return;
+    const auto &node = found->second;
+    const auto &frame = node.view.layoutMetrics.frame;
+    x += frame.origin.x;
+    y += frame.origin.y;
+    fprintf(file, "%d %d %.2f %.2f %.2f %.2f\n", depth, node.kind, x, y, frame.size.width,
+            frame.size.height);
+    for (auto child : node.children) walk(child, depth + 1, x, y);
+  };
+  walk(root_, 0, 0, 0);
+  fclose(file);
 }
 
 void Mounting::command(Tag tag, const std::string &name, const folly::dynamic &args) {

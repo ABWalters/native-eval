@@ -27,7 +27,24 @@ experiments/rn-host/bench/drive.py rn-rune rn-blood rune blood
 # apps/react-native, unedited: open a PR, write a two-line note, copy, check the clipboard.
 experiments/rn-host/bundle.sh app
 experiments/rn-host/bench/app.py --shots $B/appshots
+# Before timing: both libraries must put every box within 1 pt of the other.
+experiments/rn-host/bench/boxes.py
+# Timing: 10 alternating runs, then the tables. NATIVE_EVAL_GPUI is the built
+# experiments/react-native-gpui directory of another checkout.
+experiments/rn-host/bench/drive.py rn-rune rn-blood rune blood react-native gpui \
+  --runs 10 --out $B/bench.json
+experiments/rn-host/bench/summary.py $B/bench.json
 ```
+
+Run the same `drive.py` command again to finish a run that was cut short. Runs wait while the load
+average is over 4 (`--max-load`). To keep the apps off the desktop's buses, start it through
+`harness/stress/isolate.py` once [PR #14](https://github.com/ABWalters/native-eval/pull/14) is in.
+
+CPU time per changed frame is split into **apply** (the library taking a batch; for Blood, which
+queues it, the time its loop then spends on it), **measure** (text layout, on the JavaScript thread),
+**draw** (the rest of the drawing thread outside the host) and **host** (mounting and events, shared
+code). Rune's apply only stores the batch: it builds its elements while drawing. GPU driver and
+JavaScript threads are in the process total only.
 
 ## The two drawing libraries
 

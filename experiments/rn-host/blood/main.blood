@@ -23,6 +23,7 @@ pub enum Msg {
 
 /// Carries out what the host queued while it was called.
 priv fn take(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost } {
+    let _ = Shim.applying(1u64)
     loop {
         let sizes = Shim.pending()
         if sizes == 0u64 { break }
@@ -38,6 +39,7 @@ priv fn take(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost }
         apply(mut s.scene, std.buf.slice<i32>(words, 0u64, nwords), std.buf.slice<u8>(blob, 0u64, nbytes))
     }
     settle_text(s.host, mut s.scene)
+    let _ = Shim.applying(0u64)
     let len = Shim.clipboard_len()
     if len > 0u64 {
         let text: buf<u8> = std.buf.filled<u8>(len, 0u8)
