@@ -10,10 +10,8 @@ A screenshot of the list, which has emoji and non-Latin rows near the top, goes 
 """
 import argparse
 import json
-import os
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -22,6 +20,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 
 import bench as base  # noqa: E402
 import scenarios  # noqa: E402
+from isolate import isolate  # noqa: E402
 from run import STACKS, ready  # noqa: E402
 from wayland import Client  # noqa: E402
 
@@ -51,7 +50,13 @@ def check(stack, shots):
     with base.Desktop() as desktop:
         data = base.CACHE / "stress-data" / "list.json"
         title = json.loads(data.read_text())[0]["title"]
-        # As when a screen reader starts: toolkits publish their tree only when asked to.
+        # Nothing starts by itself on the private bus: start the accessibility bus, then switch
+        # it on as a screen reader would, since toolkits publish their tree only when asked to.
+        quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        launcher = subprocess.Popen(["/usr/lib/at-spi-bus-launcher", "--launch-immediately"],
+                                    env=desktop.env, **quiet)
+        subprocess.run(["gdbus", "wait", "--session", "--timeout", "10", "org.a11y.Bus"],
+                       env=desktop.env, check=True)
         subprocess.run(["busctl", "--user", "set-property", "org.a11y.Bus", "/org/a11y/bus",
                         "org.a11y.Status", "IsEnabled", "b", "true"], env=desktop.env, check=True)
         address = subprocess.check_output(["busctl", "--user", "call", "org.a11y.Bus",
@@ -80,33 +85,20 @@ def check(stack, shots):
         finally:
             app.stop()
             registry.kill()
+            launcher.terminate()
+            launcher.wait()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("stacks", nargs="*", default=STACKS)
     parser.add_argument("--shots", type=Path)
-    parser.add_argument("--one", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    isolate()
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
-    if args.one:
-        print(args.one, json.dumps(check(args.one, args.shots)), flush=True)
-        return
     for stack in args.stacks:
-        command = ["dbus-run-session", "--", sys.executable, __file__, "--one", stack]
-        if args.shots:
-            command += ["--shots", str(args.shots)]
-        # A session bus and a runtime directory of its own. Without the directory, the private
-        # accessibility bus replaces the desktop's socket and breaks it.
-        # Portals mount file systems in it, which are unmounted before it is removed.
-        with tempfile.TemporaryDirectory(prefix="stress-a11y.",
-                                         ignore_cleanup_errors=True) as runtime:
-            subprocess.run(command, env={**os.environ, "XDG_RUNTIME_DIR": runtime,
-                                         "GVFS_DISABLE_FUSE": "1"})
-            for mounted in ("doc", "gvfs"):
-                subprocess.run(["fusermount3", "-uz", f"{runtime}/{mounted}"],
-                               stderr=subprocess.DEVNULL)
+        print(stack, json.dumps(check(stack, args.shots)), flush=True)
 
 
 if __name__ == "__main__":
