@@ -1,4 +1,5 @@
-# stack: react-native | exact | rune | blood | react-blood | react-rune (Linux only)
+# stack: react-native | exact | rune | blood
+#        Linux only: react-blood | react-rune | tauri
 # target: web | linux    (iOS: .github/workflows/ios.yml)
 
 default:

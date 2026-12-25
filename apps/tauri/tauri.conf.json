@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "pocket-review-tauri",
+  "version": "0.1.0",
+  "identifier": "dev.abwalters.nativeeval.tauri",
+  "build": { "frontendDist": "dist" },
+  "app": { "windows": [{ "title": "Pocket Review", "width": 390, "height": 844 }] }
+}

@@ -15,3 +15,6 @@ test-results/
 # written by harness/gen-blood.mjs
 /apps/blood/generated.blood
 /apps/react-native/ios/
+# written by harness/stack.sh
+/apps/tauri/dist/
+/apps/tauri/gen/

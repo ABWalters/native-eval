@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Usage: harness/stack.sh <run|test|shot> <react-native|exact|rune|blood|react-blood|react-rune>
-#          <web|linux>     (react-blood and react-rune: linux only)
+# Usage: harness/stack.sh <run|test|shot|build|exec|bin> <react-native|exact|rune|blood|react-blood|react-rune>
+#          <web|linux>     (react-blood, react-rune and tauri: linux only)
 # The justfile calls this. Tools and build output live under $NATIVE_EVAL_CACHE.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,12 +19,12 @@ rune_web=$cache/rune-web
 blood_stage=$cache/blood-app
 blood_bin=$cache/blood-out/pocket-review
 blood_web=$cache/blood-web
-case $stack in react-native) port=8091 ;; exact) port=8766 ;; rune) port=8092 ;; blood) port=8093 ;; react-blood | react-rune) port=0 ;; *) exit 2 ;; esac
+case $stack in react-native) port=8091 ;; exact) port=8766 ;; rune) port=8092 ;; blood) port=8093 ;; react-blood | react-rune | tauri) port=0 ;; *) exit 2 ;; esac
 url=http://127.0.0.1:$port/
 case $target in
   web | linux)
     case $stack-$target in
-      react-blood-web | react-rune-web)
+      react-blood-web | react-rune-web | tauri-web)
         echo "$stack is Linux only; for the web use react-native" >&2; exit 2 ;;
     esac
     ;;
@@ -42,6 +42,11 @@ prepare() { # install dependencies and generate inputs
       (cd "$blood_stage" && blood --db db load .)
       ;;
     react-blood | react-rune) [ -d "$app/node_modules" ] || (cd "$app" && npm install) ;;
+    tauri)
+      rn=$root/apps/react-native
+      [ -d "$rn/node_modules" ] || (cd "$rn" && npm install)
+      (cd "$rn" && npx expo export --platform web --output-dir "$app/dist" >/dev/null)
+      ;;
   esac
 }
 
@@ -57,6 +62,7 @@ build() {
       ;;
     blood-web) "$root/harness/build-blood-web.sh" "$blood_stage" "$blood_web" ;;
     react-*-linux) "$app/stage.sh" "${stack#react-}" "$react_out" ;;
+    tauri-linux) CARGO_TARGET_DIR=$cache/tauri-target cargo build --release --manifest-path "$app/Cargo.toml" ;;
   esac
 }
 
@@ -67,6 +73,7 @@ binary() { # the native executable that build() made
     rune) echo "$CARGO_TARGET_DIR/release/pocket-review" ;;
     blood) echo "$blood_bin" ;;
     react-blood | react-rune) echo "$react_out/pocket-review" ;;
+    tauri) echo "$cache/tauri-target/release/pocket-review-tauri" ;;
   esac
 }
 
@@ -100,7 +107,8 @@ start_server() { # in the background, stopped on exit
 }
 
 mkdir -p "$cache" "$root/harness/shots"
-prepare
+# `exec` starts what is already built, so that nothing else is timed by harness/bench.py.
+[ "$verb" = exec ] || prepare
 # GTK finds the app's fonts through this file.
 [ "$stack-$target" != react-native-linux ] || export FONTCONFIG_FILE=$app/linux/fonts.conf
 [ "$stack-$target" != blood-linux ] || export FONTCONFIG_FILE=$app/linux/fonts.conf
@@ -109,7 +117,15 @@ case $stack-$verb in
   blood-shot | react-blood-shot | react-rune-shot) export WLR_RENDERER=${WLR_RENDERER:-vulkan} ;;
 esac
 
+if [ "$stack-$verb" = tauri-test ]; then
+  build # no code of its own: react-native's checks cover what it shows
+  exit
+fi
+
 case $verb in
+  build) build ;;
+  exec) exec "$(binary)" ;;
+  bin) binary ;;
   run)
     build
     if [ "$target" = web ]; then serve; else exec "$(binary)"; fi
