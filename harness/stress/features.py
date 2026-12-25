@@ -10,8 +10,10 @@ A screenshot of the list, which has emoji and non-Latin rows near the top, goes 
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -49,6 +51,16 @@ def check(stack, shots):
     with base.Desktop() as desktop:
         data = base.CACHE / "stress-data" / "list.json"
         title = json.loads(data.read_text())[0]["title"]
+        # As when a screen reader starts: toolkits publish their tree only when asked to.
+        subprocess.run(["busctl", "--user", "set-property", "org.a11y.Bus", "/org/a11y/bus",
+                        "org.a11y.Status", "IsEnabled", "b", "true"], env=desktop.env, check=True)
+        address = subprocess.check_output(["busctl", "--user", "call", "org.a11y.Bus",
+                                           "/org/a11y/bus", "org.a11y.Bus", "GetAddress"],
+                                          env=desktop.env, text=True).split('"')[1]
+        # The private accessibility bus cannot activate its registry: start it by hand.
+        registry = subprocess.Popen(["/usr/lib/at-spi2-registryd"],
+                                    env={**desktop.env, "AT_SPI_BUS_ADDRESS": address},
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         client = Client(desktop.env)
         screen = scenarios.Screen(client)
         process = subprocess.Popen([str(HERE / "stack.sh"), "exec", stack, "list"],
@@ -67,6 +79,7 @@ def check(stack, shots):
             return {"screen_reader": found.stdout.strip(), "selection": select(screen)}
         finally:
             app.stop()
+            registry.kill()
 
 
 def main():
@@ -81,11 +94,19 @@ def main():
         print(args.one, json.dumps(check(args.one, args.shots)), flush=True)
         return
     for stack in args.stacks:
-        # A session bus of its own, so that nothing registers with the desktop's.
         command = ["dbus-run-session", "--", sys.executable, __file__, "--one", stack]
         if args.shots:
             command += ["--shots", str(args.shots)]
-        subprocess.run(command)
+        # A session bus and a runtime directory of its own. Without the directory, the private
+        # accessibility bus replaces the desktop's socket and breaks it.
+        # Portals mount file systems in it, which are unmounted before it is removed.
+        with tempfile.TemporaryDirectory(prefix="stress-a11y.",
+                                         ignore_cleanup_errors=True) as runtime:
+            subprocess.run(command, env={**os.environ, "XDG_RUNTIME_DIR": runtime,
+                                         "GVFS_DISABLE_FUSE": "1"})
+            for mounted in ("doc", "gvfs"):
+                subprocess.run(["fusermount3", "-uz", f"{runtime}/{mounted}"],
+                               stderr=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":
