@@ -14,20 +14,20 @@ harness/bench.py          # builds every stack, then measures; about 30 minutes
 
 | Stack | Shipped files: raw / stripped / gzip (MB) | Startup: median / p95 (ms) | Memory PSS: inbox / diff (MiB) | GPU memory: inbox / diff (MiB) | Idle CPU (% of a core) |
 | --- | --- | --- | --- | --- | --- |
-| React Native | 45.9 / 27.7 / 8.0 | 614 / 645 | 220 / 239 | 8 / 13 | 0.0 |
-| Exact | 86.1 / 48.9 / 13.1 | 213 / 230 | 101 / 120 | 8 / 14 | 0.0 |
-| Rune | 54.4 / 43.7 / 19.1 | 54 / 59 | 88 / 92 | 19 / 19 | 0.0 |
-| Blood | 10.7 / 9.1 / 3.6 | 401 / 425 | 64 / 70 | 201 / 201 | 0.2 |
-| React + Blood | 15.6 / 13.2 / 5.4 | 236 / 253 | 94 / 104 | 201 / 203 | 0.0 |
-| React + Rune | 58.1 / 46.4 / 20.2 | 73 / 92 | 117 / 128 | 19 / 19 | 0.0 |
-| Tauri | 12.3 / 8.1 / 3.4 | 460 / 481 | 287 / 307 | 39 / 41 | 0.0 |
+| React Native | 45.9 / 27.7 / 8.0 | 645 / 661 | 224 / 243 | 8 / 13 | 0.0 |
+| Exact | 96.1 / 54.8 / 14.7 | 204 / 234 | 107 / 127 | 8 / 14 | 0.0 |
+| Rune | 65.6 / 52.2 / 23.5 | 54 / 60 | 97 / 101 | 19 / 19 | 0.0 |
+| Blood | 10.8 / 9.2 / 3.6 | 408 / 431 | 66 / 72 | 201 / 201 | 0.3 |
+| React + Blood | 16.0 / 13.4 / 5.5 | 237 / 254 | 94 / 108 | 201 / 203 | 0.0 |
+| React + Rune | 69.5 / 55.0 / 24.6 | 70 / 77 | 124 / 139 | 19 / 19 | 0.0 |
+| Tauri | 13.5 / 8.7 / 3.7 | 476 / 491 | 290 / 310 | 39 / 41 | 0.1 |
 
 With a patched `wgpu-native` (below), same method:
 
 | Stack | GPU memory: inbox / diff (MiB) | Startup median (ms) | Memory PSS: inbox (MiB) |
 | --- | --- | --- | --- |
-| Blood | 29 / 25 | 404 | 65 |
-| React + Blood | 25 / 27 | 220 | 94 |
+| Blood | 29 / 25 | 419 | 66 |
+| React + Blood | 25 / 27 | 238 | 95 |
 
 **Method**
 
@@ -48,16 +48,18 @@ With a patched `wgpu-native` (below), same method:
 ## What the numbers mean
 
 - **Every stack is idle when idle:** none used more than 0.3% of a core.
-- **Rune starts fastest** (about 55 ms, 75 ms with React on top). React Native's GTK port is the
-  slowest at about 610 ms, and the web wrapper is next at 460 ms.
-- **The custom hosts use far less memory** than React Native's port or the web wrapper: 64 to
-  117 MiB on the inbox against 220 and 287.
+- **Rune starts fastest** (about 55 ms, 70 ms with React on top). React Native's GTK port is the
+  slowest at about 645 ms, and the web wrapper is next at 475 ms.
+- **The custom hosts use far less memory** than React Native's port or the web wrapper: 66 to
+  124 MiB on the inbox against 224 and 290.
 - **Tauri's small download depends on the system's WebKitGTK**, which is much larger than any app
   here.
 - **Blood's 200 MiB of GPU memory is a default in `wgpu-native`, not in the app.** `wgpu-native`
   v29.0.1.1 gives no way to ask for the low-memory allocator, so
   [`harness/wgpu-low-memory.patch`](harness/wgpu-low-memory.patch) adds an environment switch.
-  Build it from that tag, then run
+  `wgpu-native`'s main branch now has its own memory
+  setting ([#619](https://github.com/gfx-rs/wgpu-native/pull/619)), not yet released; `ui` 0.0.22
+  does not set it, and the patch does not apply to main. Build it from that tag, then run
   `WGPU_LIB_DIR=<dir with the library> WGPU_MEM=usage harness/bench.py blood react-blood`.
   Effects on drawing speed were not measured.
 - **The React rows are not a measure of React's cost alone.** The `rune` and `blood` apps are
@@ -73,13 +75,13 @@ With a patched `wgpu-native` (below), same method:
 
 | Stack | Setup on Linux | Edit to rebuilt app | Tests used here |
 | --- | --- | --- | --- |
-| React Native | npm, GTK 4 toolchain; first build compiles React Native's C++ core | 1.3 s | Vitest, Playwright on web; none drive the Linux window |
-| Exact | own setup script that assembles a missing SDK folder | 0.8 s | `exact test` without a window, Playwright on web |
-| Rune | Rust, a clone of Rune | 3.8 s | `cargo test` with a headless renderer |
+| React Native | npm, GTK 4 toolchain; first build compiles React Native's C++ core | 1.4 s | Vitest, Playwright on web; none drive the Linux window |
+| Exact | own setup script (needs Bun) that assembles a missing SDK folder | 1.0 s | `exact test` without a window, Playwright on web |
+| Rune | Rust, a clone of Rune | 3.0 s | `cargo test` with a headless renderer |
 | Blood | pinned installer, `wgpu-native`, compiler wrapper, a workspace beside `ui` | 0.9 s | built-in headless scene |
-| React + Blood | Blood's setup plus npm | 3.9 s (rebuilds the host too) | shared checklist on the React side; 4 host draw tests |
+| React + Blood | Blood's setup plus npm | 4.1 s (rebuilds the host too) | shared checklist on the React side; 4 host draw tests |
 | React + Rune | Rust plus npm | 0.2 s | shared checklist on the React side; no host tests |
-| Tauri | Rust, npm, WebKitGTK and GTK 3 development packages | 7.8 s (web export, then Rust) | none of its own |
+| Tauri | Rust, npm, WebKitGTK and GTK 3 development packages | 7.2 s (web export, then Rust) | none of its own |
 
 The rebuild is the inbox heading changed and changed back, timed by
 [`harness/rebuild-time.py`](harness/rebuild-time.py): a median of four builds, with warm caches.
@@ -97,7 +99,7 @@ from an empty Cargo target directory in under 2 minutes, Tauri in under 1.
 | Blood | partly | unsigned IPA builds | works | pre-alpha language and library; several workarounds |
 | React + Blood | no (use React Native) | not built | works | you own the renderer and the host |
 | React + Rune | no (use React Native) | not built | works, plainer | `rune-embed` cannot express part of the design |
-| Tauri | it is the web app | unknown | works | needs the system's WebKitGTK |
+| Tauri | it is the web app | unknown | works | needs the system's WebKitGTK; 3.0 is an alpha |
 
 iOS "builds" means a device IPA came out of CI; see [RESULTS.md](RESULTS.md#ios) for what that
 does and does not show.

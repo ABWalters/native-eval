@@ -3,8 +3,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-const VERSION = "v0.18.0";
-const SHA256 = "85ded23b9fabe8c1644fc40a8d2bbdd71157affcbd807359c618cc717ee24d7d";
+const VERSION = "v0.19.0";
+const SHA256 = "a3ccc5e977de30b9441a9100fa07479f2e307330d9df6cd62dec0ea7e14393cb";
 const URL_BASE = "https://github.com/quickjs-ng/quickjs/releases/download";
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 

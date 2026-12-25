@@ -1,4 +1,4 @@
 { "name": "native-eval-harness", "private": true, "type": "module",
-  "dependencies": { "playwright": "1.65.0", "@playwright/test": "1.65.0" },
+  "dependencies": { "playwright": "1.66.1", "@playwright/test": "1.66.1" },
   "devDependencies": { "@expo-google-fonts/inter": "^0.4.3",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1" } }
