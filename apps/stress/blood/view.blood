@@ -1,0 +1,120 @@
+/// The screens. The list and the diff are `ui`'s virtual list, `VList`: the app keeps the row
+/// heights and the scroll position, and feeds it the wheel itself.
+namespace stress
+
+priv fn fill(mut v: ui.View<Msg>, color: u32) -> ui.StyleId {
+    v.style(ui.Style { bg: .Some(ui.Color.from_rgb(color, 1.0)) })
+}
+
+priv fn ink(mut v: ui.View<Msg>, size: f32, face: u8, color: u32) -> ui.StyleId {
+    v.style(ui.Style { font: ui.Font.sized(size, face), color: .Some(ui.Color.from_rgb(color, 1.0)) })
+}
+
+priv fn fixed(pt: f32) -> ui.Sizing { ui.Sizing.Fixed { pt } }
+
+/// A line of text in a box `height` tall.
+priv fn cell(mut v: ui.View<Msg>, ix: u64, height: f32, text: str, style: ui.StyleId) {
+    v.col_ix(ix, ui.Box { w: ui.Sizing.Hug, h: fixed(height), justify: ui.Justify.Center }) { mut v =>
+        v.text("t", text, style)
+    }
+}
+
+priv fn list_row(s: State, mut v: ui.View<Msg>, i: u64) {
+    let item = s.items[i]
+    let pad = ui.Insets { left: 8.0, top: 8.0, right: 8.0, bottom: 0.0 }
+    v.row_ix(i, ui.Box { h: fixed(height(s, i)), gap: 8.0, pad }) { mut v =>
+        let swatch = fill(mut v, item.colour)
+        v.rect("swatch", ui.Box { w: fixed(24.0), h: fixed(24.0), style: swatch })
+        v.col("lines", ui.Box {}) { mut v =>
+            let title = ink(mut v, 14.0, ui.FACE_REGULAR, 0x1a1a1au32)
+            let body = ink(mut v, 14.0, ui.FACE_REGULAR, 0x737373u32)
+            for k in 0..item.fields.len() {
+                cell(mut v, k, 18.0, item.fields[k], if k == 0u64 { title } else { body })
+            }
+        }
+    }
+}
+
+priv fn span_colour(kind: str) -> u32 {
+    if kind == "kw" { 0x7c3aedu32 } else if kind == "str" { 0x4f6f58u32 } else if kind == "num" { 0x737373u32 } else if kind == "com" { 0xa3a3a3u32 } else { 0x1a1a1au32 }
+}
+
+/// `fields` is the line's kind, then each span's kind and text.
+priv fn diff_row(s: State, mut v: ui.View<Msg>, i: u64) {
+    let item = s.items[i]
+    let kind = item.fields[0]
+    let ground = fill(mut v, if kind == "add" { 0xe6f5e6u32 } else if kind == "del" { 0xfbe9e9u32 } else { 0xffffffu32 })
+    v.row_ix(i, ui.Box { h: fixed(19.0), style: ground }) { mut v =>
+        let bar = fill(mut v, item.colour)
+        v.rect("bar", ui.Box { w: fixed(6.0), h: fixed(19.0), style: bar })
+        let faint = ink(mut v, 12.0, ui.FACE_MONO, 0xa3a3a3u32)
+        v.col("number", ui.Box { w: fixed(52.0), h: fixed(19.0), justify: ui.Justify.Center }) { mut v =>
+            v.text("n", "${i + 1u64}", faint)
+        }
+        let k = 1u64
+        while k + 1u64 < item.fields.len() {
+            let style = ink(mut v, 12.0, ui.FACE_MONO, span_colour(item.fields[k]))
+            cell(mut v, k, 19.0, item.fields[k + 1u64], style)
+            k += 2u64
+        }
+    }
+}
+
+priv fn long_list(s: State, mut v: ui.View<Msg>) {
+    v.row("header", ui.Box { h: fixed(56.0), align: ui.Align.Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+        let orange = fill(mut v, 0xff8800u32)
+        v.col("end", ui.Box { w: fixed(80.0), h: fixed(40.0), style: orange }) { mut v =>
+            v.on_click(Msg.End)
+            let black = ink(mut v, 14.0, ui.FACE_REGULAR, 0x000000u32)
+            v.text("t", "End", black)
+        }
+    }
+    let at = s.list.shown()
+    let group = v.open_list("rows", ui.Box { h: ui.Sizing.Fill }, at)
+    for i in at.first..at.end {
+        if s.screen == .Diff { diff_row(s, mut v, i) } else { list_row(s, mut v, i) }
+    }
+    v.end(move group)
+    v.on_input { move e =>
+        match e.kind {
+            .Wheel { dy, .. } => .Send(Msg.Wheel { dy })
+            _ => .Pass
+        }
+    }
+}
+
+priv fn bar(mut v: ui.View<Msg>, key: str, height: f32, color: u32, text: str) {
+    let ground = fill(mut v, color)
+    v.col(key, ui.Box { h: fixed(height), justify: ui.Justify.Center, pad: ui.Insets.xy(12.0, 0.0), style: ground }) { mut v =>
+        let white = ink(mut v, 14.0, ui.FACE_REGULAR, 0xffffffu32)
+        v.text("t", text, white)
+    }
+}
+
+priv fn busy(s: State, mut v: ui.View<Msg>) {
+    let yellow = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xffee88u32, 1.0)), color: .Some(ui.Color.from_rgb(0x1a1a1au32, 1.0)) })
+    v.field("field", "Field", s.field, ui.FieldSpec { h: fixed(56.0), style: yellow }) { move text => .Typed { text: move text } }
+    let length = s.field.len()
+    bar(mut v, "echo", 40.0, if length % 2u64 == 0u64 { 0x884400u32 } else { 0x004488u32 }, "len ${length}")
+    let ground = fill(mut v, if s.taps % 2u64 == 0u64 { 0x0088ffu32 } else { 0x00aa44u32 })
+    v.col("button", ui.Box { h: fixed(56.0), justify: ui.Justify.Center, pad: ui.Insets.xy(12.0, 0.0), style: ground }) { mut v =>
+        v.on_click(Msg.Tap)
+        let white = ink(mut v, 14.0, ui.FACE_REGULAR, 0xffffffu32)
+        v.text("t", "taps ${s.taps}", white)
+    }
+    let dark = ink(mut v, 14.0, ui.FACE_REGULAR, 0x1a1a1au32)
+    let muted = ink(mut v, 14.0, ui.FACE_REGULAR, 0x737373u32)
+    for i in 0..s.items.len() {
+        v.row_ix(i, ui.Box { h: fixed(22.0), align: ui.Align.Center, justify: ui.Justify.SpaceBetween, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+            v.text("name", s.items[i].fields[0], dark)
+            v.text("value", "${s.values[i]}", muted)
+        }
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let white = fill(mut v, 0xffffffu32)
+    v.col("root", ui.Box { h: ui.Sizing.Fill, style: white }) { mut v =>
+        if s.screen == .Busy { busy(s, mut v) } else { long_list(s, mut v) }
+    }
+}

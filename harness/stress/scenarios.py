@@ -10,7 +10,7 @@ import time
 
 ROWS = {"list": 10_000, "diff": 20_000}
 SWATCH_X = {"list": 20, "diff": 3}
-FIELD, END = (0xFF, 0xEE, 0x88), (0xFF, 0x88, 0x00)
+END = (0xFF, 0x88, 0x00)
 BUTTON = ((0x00, 0x88, 0xFF), (0x00, 0xAA, 0x44))
 ECHO = ((0x88, 0x44, 0x00), (0x00, 0x44, 0x88))
 SCROLL_SECONDS, SCROLL_HZ, SCROLL_SPEED = 5.0, 120, 6000  # pixels per second
@@ -125,13 +125,13 @@ def calibrate(screen, x, total, tops, notch):
         return position(visible_rows(screen.client.frame, x, total), tops)
 
     before, sent, step = here(), 0, 1 if notch else 4
-    for _ in range(5):
+    for _ in range(8):
         for _ in range(4):
             screen.client.wheel(step, notch)
             sent += step
             screen.sleep(0.05)
         screen.sleep(0.8)
-        if here() - before > 40:
+        if here() - before > 400:
             break
     moved = here() - before
     if moved <= 0:
@@ -223,10 +223,11 @@ def flips(screen, point, colours, act, count):
 def busy(screen, taps=40):
     client = screen.client
     frame = client.frame
-    field, button = find(frame, [FIELD]), find(frame, BUTTON)
-    echo = find(frame, ECHO)
-    if not (field and button and echo):
-        raise RuntimeError(f"controls not found: field={field} button={button} echo={echo}")
+    button, echo = find(frame, BUTTON), find(frame, ECHO)
+    if not (button and echo):
+        raise RuntimeError(f"controls not found: button={button} echo={echo}")
+    # The field sits right above the echo bar. Its fill is not relied on: Exact ignores it.
+    field = (frame.width // 2, echo[1] - 20)
 
     hashes = []
     screen.on_frame = lambda f: hashes.append((f.stamp, hash(bytes(f.data[300 * f.stride:]))))
@@ -243,7 +244,7 @@ def busy(screen, taps=40):
     screen.sleep(0.3)
     tapped = flips(screen, button, BUTTON, press_button, taps)
 
-    screen.tap(frame.width // 2, field[1] + 20, settle=0.5)  # inside any padding
+    screen.tap(*field, settle=0.5)
 
     def type_key():
         client.key(30, True)  # KEY_A
