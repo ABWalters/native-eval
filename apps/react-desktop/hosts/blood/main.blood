@@ -45,36 +45,59 @@ fn readable() -> bool needs { std.os.Libc } {
     try { std.os.Libc.poll(mut fds, std.ffi.CNfds.from_u64(1u64), 0i32)? > 0i32 } catch { std.os.Errno { .. } => false }
 }
 
-/// Takes what stdin holds: every clipboard line, and the last whole tree. False once React is gone.
+/// Takes one complete line from React: the last tree wins, every clipboard line counts.
+fn take(mut s: State, line: [u8]) needs { std.sys.Stdio } {
+    try {
+        let command: Command = std.json.decode_bytes(line)?
+        trace(s.trace, "decoded", line.len())
+        if command.clipboard is .Some(text) { s.clipboard = .Some(text.clone()) }
+        if command.tree is .Some(tree) {
+            let next = tree.clone()
+            if s.draft is .Some(draft) { restore(mut next, draft) }
+            s.tree = .Some(move next)
+            trace(s.trace, "applied", line.len())
+        }
+    } catch {
+        std.json.Bad { .. } => std.sys.Stdio.eprintln("pocket-review: bad line from React")
+    }
+}
+
+/// Takes everything stdin holds. False once React is gone.
+///
+/// A read returns 4 KiB or so and a wake is a whole turn of the window, so one read a turn would
+/// leave a larger tree waiting in the pipe for several frames. Trees that a newer one has already
+/// replaced are not decoded.
 fn receive(mut s: State) -> bool needs { std.sys.Stdio, std.os.Libc } {
-    if !readable() { return true }
-    let n = try { std.sys.Stdio.read_in(mut s.pending)? } catch { std.sys.IoError { .. } => 0u64 }
-    if n == 0u64 { return false }
-    trace(s.trace, "read", n)
+    let open = true
+    let read = 0u64
+    // The limit lets the window draw even if React never pauses.
+    while open && read < 8_388_608u64 && readable() {
+        let n = try { std.sys.Stdio.read_in(mut s.pending)? } catch { std.sys.IoError { .. } => 0u64 }
+        if n == 0u64 { open = false }
+        read += n
+        if n > 0u64 { trace(s.trace, "read", n) }
+    }
     let bytes = s.pending.view_of()
     let start = 0u64
+    let last_start = 0u64
+    let last_end = 0u64
     for end in 0..bytes.len() {
         if bytes[end] != '\n' { continue }
         trace(s.trace, "line", end - start)
-        try {
-            let command: Command = std.json.decode_bytes(bytes[start..end])?
-            trace(s.trace, "decoded", end - start)
-            if command.clipboard is .Some(text) { s.clipboard = .Some(text.clone()) }
-            if command.tree is .Some(tree) {
-                let next = tree.clone()
-                if s.draft is .Some(draft) { restore(mut next, draft) }
-                s.tree = .Some(move next)
-                trace(s.trace, "applied", end - start)
-            }
-        } catch {
-            std.json.Bad { .. } => std.sys.Stdio.eprintln("pocket-review: bad line from React")
+        // `{"clipboard":...}`, not `{"cmd":...}`.
+        if end - start > 3u64 && bytes[start + 3u64] == 'l' {
+            take(mut s, bytes[start..end])
+        } else {
+            last_start = start
+            last_end = end
         }
         start = end + 1u64
     }
+    if last_end > last_start { take(mut s, bytes[last_start..last_end]) }
     let rest = std.bytes.Bytes.new()
     rest.push_bytes(bytes[start..bytes.len()])
     s.pending = move rest
-    true
+    open
 }
 
 /// Writes one line to React. False once it is gone.
