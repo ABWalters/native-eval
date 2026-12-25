@@ -1,0 +1,13 @@
+// harness/stress/stack.sh copies this package into a workspace beside Blood's own `ui` packages,
+// as apps/react-desktop/hosts/blood/build.sh does for that host.
+Package {
+    name: "stress"
+    src: "."
+    entry: "stress.main"
+    // Needed to provide the window host; the app calls no C function of its own.
+    ffi: .Some { value: Ffi { symbols: [] } }
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+    ]
+}

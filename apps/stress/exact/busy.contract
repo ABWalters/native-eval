@@ -1,0 +1,39 @@
+// 30 rows that change 30 times a second, under a text field and a button (spec/stress.md).
+
+type Row = { i: number, name: string }
+
+data names: Row[30] from "./generated/data.json"
+
+component App:
+  state tick = 0
+  state values: number[30] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0]
+  state field = ""
+  state taps = 0
+  task updates when tick >= 0:
+    every(33, step)
+  action step:
+    let t = tick + 1
+    tick = t
+    values = range(30).map(i => range(10).map(k => (t * 7 + k * 3) % 30).includes(i) ? t :
+      values.at(i) ?? 0)
+  action typed(v: string):
+    field = v
+  action tapped:
+    taps = taps + 1
+  view:
+    column(width="100%", height="100%", background-color="#ffffff", font-size=14,
+        line-height="20px", color="#1a1a1a"):
+      input(value=field, input=typed, aria-label="Field", appearance="none", height=56, flex-shrink=0,
+        padding="0 12px", border-width=0, background-color="#ffee88")
+      row(height=40, flex-shrink=0, align-items="center", padding="0 12px",
+          background-color=(field.length % 2 == 0 ? "#884400" : "#004488")):
+        text(`len ${field.length}`, color="#ffffff")
+      button(press=tapped, height=56, flex-shrink=0, border-width=0, padding="0 12px",
+          text-align="left",
+          background-color=(taps % 2 == 0 ? "#0088ff" : "#00aa44")):
+        text(`taps ${taps}`, color="#ffffff")
+      for r in names key=r.i:
+        row(height=22, flex-shrink=0, padding="0 12px", justify-content="space-between"):
+          text(r.name)
+          text(`${values.at(r.i) ?? 0}`, color="#737373")

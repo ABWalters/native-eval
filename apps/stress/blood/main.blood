@@ -1,0 +1,121 @@
+/// The three stress screens of `spec/stress.md`. usage: stress <list|diff|busy> <data directory>
+namespace stress
+
+@derive(Copy, Eq)
+pub enum Screen { List, Diff, Busy }
+
+/// One row of the list or the diff: its swatch colour, and the fields that follow it in the file.
+pub struct Item { colour: u32, fields: Vec<str> }
+
+pub struct State {
+    screen: Screen
+    items: Vec<Item>
+    list: ui.VList
+    values: Vec<u64>
+    tick: u64 = 0u64
+    field: str
+    taps: u64 = 0u64
+}
+
+pub enum Msg { Wheel { dy: f32 }, End, Typed { text: str }, Tap, Tick, Quit }
+
+priv fn hex(text: str) -> u32 {
+    let value = 0u32
+    for i in 0..text.len() {
+        let byte = text.byte(i)
+        if byte == '#' { continue }
+        let digit = if byte >= 'a' { byte - 'a' + 10u8 } else { byte - '0' }
+        value = value * 16u32 + digit.to_u32()
+    }
+    value
+}
+
+/// Height of row `i`: 19 for a diff line, else 40 and 18 for each line of body text.
+pub fn height(s: State, i: u64) -> f32 {
+    if s.screen == .Diff { return 19.0 }
+    40.0 + 18.0 * (s.items[i].fields.len() - 1u64).to_f32()
+}
+
+priv fn read_items(text: str) -> Vec<Item> {
+    let items: Vec<Item> = []
+    for line in text.lines() {
+        let parts = line.split("\t")
+        let fields: Vec<str> = []
+        for i in 1..parts.len() { fields.push(parts[i].clone()) }
+        items.push(Item { colour: hex(parts[0]), fields })
+    }
+    items
+}
+
+priv fn load(screen: Screen, text: str) -> State {
+    let items: Vec<Item> = if screen == .Busy { [] } else { read_items(text) }
+    let values: Vec<u64> = []
+    if screen == .Busy {
+        for name in text.lines() {
+            items.push(Item { colour: 0u32, fields: ["$name"] })
+            values.push(0u64)
+        }
+    }
+    let heights: Vec<i64> = []
+    let heads: Vec<bool> = []
+    let state = State { screen, items, list: ui.VList.from(1, 0, [], [], 788.0, 200.0), values, field: "" }
+    if screen != .Busy {
+        for i in 0..state.items.len() {
+            heights.push(ui.engine.units(height(state, i)))
+            heads.push(false)
+        }
+        state.list = ui.VList.from(state.items.len(), 0, heights, heads, 788.0, 200.0)
+    }
+    state
+}
+
+fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .Wheel { dy } => { let _ = s.list.scroll_by(dy) }
+        .End => { let _ = s.list.scroll_to(ui.engine.units(10000000.0)) }
+        .Typed { text } => s.field = text
+        .Tap => s.taps += 1u64
+        .Tick => {
+            s.tick += 1u64
+            for k in 0..10 {
+                let row = (s.tick * 7u64 + std.num.max(0i64, k.to_i64()).to_u64() * 3u64) % 30u64
+                s.values[row] = s.tick
+            }
+        }
+        .Quit => cmds.quit()
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.len() != 2u64 { return 2u8 }
+    let screen: Screen = if args[0] == "list" { .List } else if args[0] == "diff" { .Diff } else { .Busy }
+    let ext = if screen == .Busy { "busy" } else { args[0].clone() }
+    provide { std.sys.Host } {
+        provide { ui.WindowHost } {
+            let text = try { std.sys.Fs.read_text("${args[1]}/${ext}.tsv")? } catch {
+                std.sys.IoError { .. } => return 2u8
+                std.Malformed { .. } => return 2u8
+            }
+            let r = ui.app.Runner.open<ui.app.Main, Msg>()
+            defer r.close()
+            let state = load(screen, text)
+            loop {
+                let more = r.next(
+                    mut state,
+                    { s, mut sh =>
+                        sh.window(ui.app.MAIN, "Stress", 390.0, 844.0)
+                        sh.on_close(Msg.Quit)
+                        if s.screen == .Busy { sh.every("tick", std.time.millis(33i64), Msg.Tick) }
+                    },
+                    { _, app, mut v => draw(app, mut v) },
+                    update,
+                )
+                if !more { break }
+                // Without a GPU adapter `ui` would otherwise retry for ever.
+                if r.open_error_count() > 0u64 { return 2u8 }
+            }
+            0u8
+        }
+    }
+}
