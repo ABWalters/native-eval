@@ -11,6 +11,7 @@ stack draws the same rows. Window: 390x844, light, no animation of our own.
 | `busy` | 30 rows, 10 of which change 30 times a second, a text field and a button | delay from a key press or a tap to the screen |
 
 Use the stack's own, idiomatic way to draw a long list. If it has none, write one and say so.
+Results: [STRESS.md](../STRESS.md).
 
 ## Layout
 
