@@ -210,7 +210,7 @@ fn paint(mut out: El, p: &Props) -> El {
     apply!(out, p; radius => radius, opacity => opacity);
     if let (Some(width), Some(edge)) = (p.border_width.filter(|&w| w > 0.0), color(&p.border_color))
     {
-        out = out.border(width, edge);
+        out = out.border(width, edge).border_layout();
     }
     // One-side borders. Rune draws all of a box's sides in one colour: the first given.
     let sides = [p.border_top, p.border_right, p.border_bottom, p.border_left];
