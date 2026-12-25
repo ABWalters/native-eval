@@ -9,6 +9,7 @@ declare module "qjs:os" {
   export const setTimeout: (callback: () => void, ms?: number) => unknown;
   export const clearTimeout: (timer: unknown) => void;
   export function setReadHandler(fd: number, handler: (() => void) | null): void;
+  export function now(): number;
   export function read(fd: number, buffer: ArrayBufferLike, offset: number, size: number): number;
 }
 
