@@ -141,7 +141,13 @@ function spans(instance: Instance, inherited: Omit<Span, "text">): Span[] {
   });
 }
 
-export function encoder(presses: Map<number, () => void>) {
+export function encoder(
+  presses: Map<number, () => void>,
+  lists: Map<number, (first: number, last: number) => void>,
+  send: (message: object) => void,
+) {
+  // The row heights last sent for each list: thousands of numbers, sent only when they change.
+  const sent = new WeakMap<Instance, unknown>();
   function encode(instance: Instance): Node | null {
     const { type, props } = instance;
     // A `Pressable` may compute its style from its state.
@@ -196,6 +202,16 @@ export function encoder(presses: Map<number, () => void>) {
       .filter((child): child is Instance => !isTextLeaf(child))
       .map(encode)
       .filter((child) => child !== null);
+    if (type === "List") {
+      lists.set(instance.id, props.onRange as (first: number, last: number) => void);
+      if (sent.get(instance) !== props.heights) {
+        sent.set(instance, props.heights);
+        send({ cmd: "heights", id: instance.id, heights: props.heights });
+      }
+      mapped.list = { first: props.first };
+      mapped.grow ??= 1;
+      return { ...base, kind: "col", children };
+    }
     if (type !== "ScrollView") {
       const kind = style.flexDirection === "row" ? "row" : "col";
       if (style.overflow === "hidden" && style.height === 0) mapped.hidden = true;

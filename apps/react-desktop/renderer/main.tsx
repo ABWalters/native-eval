@@ -76,7 +76,8 @@ type SupportedHostConfig = Pick<
 
 let nextId = 1;
 const presses = new Map<number, () => void>();
-const encode = encoder(presses);
+const lists = new Map<number, (first: number, last: number) => void>();
+const encode = encoder(presses, lists, send);
 let updatePriority = DefaultEventPriority;
 const inputs = new Map<number, Instance>();
 const host = {
@@ -164,6 +165,7 @@ const host = {
   detachDeletedInstance(instance: Instance) {
     presses.delete(instance.id);
     inputs.delete(instance.id);
+    lists.delete(instance.id);
   },
 } satisfies SupportedHostConfig;
 
@@ -190,8 +192,11 @@ reconciler.updateContainer(<App />, root, null, () => undefined);
 const acknowledge = std.getenv("PR_ACK");
 
 receive((line) => {
-  const event = JSON.parse(line) as { type: string; id: number; value?: string; seq?: number };
+  const event = JSON.parse(line) as {
+    type: string; id: number; value?: string; seq?: number; first: number; last: number;
+  };
   if (event.type === "press") presses.get(event.id)?.();
+  if (event.type === "range") lists.get(event.id)?.(event.first, event.last);
   const field = event.type === "input" ? inputs.get(event.id) : undefined;
   if (field) {
     field.seq = event.seq;

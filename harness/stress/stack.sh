@@ -67,7 +67,7 @@ case $stack in
   react-blood | react-rune)
     bin=$out/$scenario/pocket-review
     build() {
-      staged "${stack#react-}"
+      staged
       "$stage/apps/react-desktop/stage.sh" "${stack#react-}" "$out/$scenario"
     }
     ;;

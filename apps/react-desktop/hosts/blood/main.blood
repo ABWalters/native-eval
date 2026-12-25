@@ -17,6 +17,7 @@ pub struct State {
     /// The field being typed in. React's value lags the keys, so it is kept until acknowledged.
     draft: Option<Draft> = .None
     pan: u64 = 0u64
+    lists: Vec<Rows> = []
     /// `PR_TRACE=1`: log when each step happens (`harness/stress/trace.py`).
     trace: bool = false
 }
@@ -51,6 +52,10 @@ fn take(mut s: State, line: [u8]) needs { std.sys.Stdio } {
         let command: Command = std.json.decode_bytes(line)?
         trace(s.trace, "decoded", line.len())
         if command.clipboard is .Some(text) { s.clipboard = .Some(text.clone()) }
+        if command.id is .Some(id) && command.cmd is .Some(cmd) {
+            if command.heights is .Some(heights) { set_heights(mut s.lists, id, heights.clone()) }
+            if cmd == "scroll_to" { scroll_list(mut s.lists, id, command.y) }
+        }
         if command.tree is .Some(tree) {
             let next = tree.clone()
             if s.draft is .Some(draft) { restore(mut next, draft) }
@@ -84,12 +89,12 @@ fn receive(mut s: State) -> bool needs { std.sys.Stdio, std.os.Libc } {
     for end in 0..bytes.len() {
         if bytes[end] != '\n' { continue }
         trace(s.trace, "line", end - start)
-        // `{"clipboard":...}`, not `{"cmd":...}`.
-        if end - start > 3u64 && bytes[start + 3u64] == 'l' {
-            take(mut s, bytes[start..end])
-        } else {
+        // Only a tree, `{"cmd":"replace_tree",...}`, is replaced by a newer one.
+        if end - start > 9u64 && bytes[start + 3u64] == 'm' && bytes[start + 8u64] == 'r' {
             last_start = start
             last_end = end
+        } else {
+            take(mut s, bytes[start..end])
         }
         start = end + 1u64
     }
@@ -98,6 +103,17 @@ fn receive(mut s: State) -> bool needs { std.sys.Stdio, std.os.Libc } {
     rest.push_bytes(bytes[start..bytes.len()])
     s.pending = move rest
     open
+}
+
+/// Brings the tree's lists up to date and asks React for the rows they lack.
+fn refresh(mut s: State) -> bool needs { std.sys.Stdio } {
+    let out = std.bytes.Bytes.new()
+    if s.tree is .Some(tree) {
+        let next = tree.clone()
+        place(mut next, mut s.lists, WINDOW_HEIGHT, mut out)
+        s.tree = .Some(move next)
+    }
+    out.len() == 0u64 || send(out)
 }
 
 /// Writes one line to React. False once it is gone.
@@ -141,7 +157,11 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.S
         }
         // Sideways scrolling: one offset in characters, shared by every unwrapped diff.
         .Pan { by } => s.pan = std.num.max(0i64, s.pan.to_i64() + by).to_u64()
-        .Input => if !receive(mut s) { cmds.quit() }
+        .Scroll { id, dy, view } => {
+            wheel_list(mut s.lists, id, dy, view)
+            if !refresh(mut s) { cmds.quit() }
+        }
+        .Input => if !receive(mut s) || !refresh(mut s) { cmds.quit() }
         .Quit => cmds.quit()
     }
 }
