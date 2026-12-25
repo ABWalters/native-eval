@@ -8,6 +8,7 @@ ipa=$(cd "$(dirname "$ipa")" && pwd)/$(basename "$ipa")
 stage=$(mktemp -d)
 mkdir "$stage/Payload"
 cp -R "$app" "$stage/Payload/"
+python3 -I "$(dirname "$0")/prepare-app.py" "$stage/Payload/$(basename "$app")" "$id"
 (cd "$stage" && zip -qry "$ipa" Payload)
 
 check=$(mktemp -d)
@@ -25,6 +26,8 @@ shown=$(value CFBundleDisplayName) || shown=$(value CFBundleName)
 echo "shown on the phone as: $shown"
 test "$shown" = "$name"
 test ! -e "$app/embedded.mobileprovision"
+test "$(value ITSAppUsesNonExemptEncryption)" = false
+test "$(value CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" = AppIcon
 echo "$name ($id), minimum iOS $(value MinimumOSVersion)"
 ls -l "$ipa"
 shasum -a 256 "$ipa"

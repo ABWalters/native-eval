@@ -10,6 +10,11 @@ on:
   push:
     branches-ignore: [main]
     paths: [.github/workflows/ios.yml, apps/**, spec/**, harness/ios/**]
+  workflow_call: # testflight.yml builds with these jobs, then signs what they made
+    inputs:
+      stack:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       stack:
