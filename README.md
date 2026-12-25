@@ -3,7 +3,8 @@
 One small app built four times, to compare native app development on **web, iOS and Linux**:
 [React Native (Expo)](apps/react-native), [Expo Exact](apps/exact),
 [Rune](apps/rune) (a Rust UI framework) and [Blood](apps/blood) (the `ui` library of the
-[Blood language](https://blood-lang.org)). Current state: [RESULTS.md](RESULTS.md).
+[Blood language](https://blood-lang.org)). Current state: [RESULTS.md](RESULTS.md). Long lists and busy
+screens under load: [STRESS.md](STRESS.md).
 
 The app is a pull request inbox: open a PR, read its diff, tap lines, add a note, copy the notes
 as text. All data is made up; nothing talks to a server.
