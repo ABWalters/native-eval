@@ -1,0 +1,266 @@
+{
+  "list": {
+    "react-native": {
+      "first_rows_ms": 359.0,
+      "start_memory": {
+        "pss_mib": 171.4,
+        "gpu_mib": 8
+      },
+      "scroll": {
+        "frames_per_s": 62.1,
+        "frame_ms": {
+          "median": 16.1,
+          "p95": 16.4,
+          "max": 32.5
+        },
+        "gaps_over_25ms": 1,
+        "blank_frames": 0,
+        "px_per_s": 6009.9,
+        "px_per_input_unit": 2.5
+      },
+      "jump_to_end_ms": 39.5,
+      "end_memory": {
+        "pss_mib": 207.2,
+        "gpu_mib": 12
+      }
+    },
+    "rune": {
+      "first_rows_ms": 50.4,
+      "start_memory": {
+        "pss_mib": 113.7,
+        "gpu_mib": 19
+      },
+      "scroll": {
+        "frames_per_s": 62.3,
+        "frame_ms": {
+          "median": 16.2,
+          "p95": 16.4,
+          "max": 16.8
+        },
+        "gaps_over_25ms": 0,
+        "blank_frames": 0,
+        "px_per_s": 6006.1,
+        "px_per_input_unit": 12.0
+      },
+      "jump_to_end_ms": 22.2,
+      "end_memory": {
+        "pss_mib": 130.9,
+        "gpu_mib": 19
+      }
+    },
+    "blood": {
+      "first_rows_ms": 465.5,
+      "start_memory": {
+        "pss_mib": 71.0,
+        "gpu_mib": 201
+      },
+      "scroll": {
+        "frames_per_s": 62.1,
+        "frame_ms": {
+          "median": 16.2,
+          "p95": 16.4,
+          "max": 17.1
+        },
+        "gaps_over_25ms": 0,
+        "blank_frames": 0,
+        "px_per_s": 6009.9,
+        "px_per_input_unit": 1.0
+      },
+      "jump_to_end_ms": 2.9,
+      "end_memory": {
+        "pss_mib": 74.7,
+        "gpu_mib": 201
+      }
+    }
+  },
+  "diff": {
+    "react-native": {
+      "first_rows_ms": 685.0,
+      "start_memory": {
+        "pss_mib": 287.4,
+        "gpu_mib": 8
+      },
+      "scroll": {
+        "frames_per_s": 62.3,
+        "frame_ms": {
+          "median": 16.1,
+          "p95": 16.2,
+          "max": 32.3
+        },
+        "gaps_over_25ms": 1,
+        "blank_frames": 0,
+        "px_per_s": 6009.9,
+        "px_per_input_unit": 2.5
+      },
+      "jump_to_end_ms": 94.1,
+      "end_memory": {
+        "pss_mib": 307.0,
+        "gpu_mib": 10
+      }
+    },
+    "rune": {
+      "first_rows_ms": 70.6,
+      "start_memory": {
+        "pss_mib": 147.4,
+        "gpu_mib": 19
+      },
+      "scroll": {
+        "frames_per_s": 61.9,
+        "frame_ms": {
+          "median": 16.3,
+          "p95": 16.4,
+          "max": 19.1
+        },
+        "gaps_over_25ms": 0,
+        "blank_frames": 0,
+        "px_per_s": 6006.1,
+        "px_per_input_unit": 12.0
+      },
+      "jump_to_end_ms": 19.5,
+      "end_memory": {
+        "pss_mib": 152.7,
+        "gpu_mib": 19
+      }
+    },
+    "blood": {
+      "first_rows_ms": 469.8,
+      "start_memory": {
+        "pss_mib": 90.3,
+        "gpu_mib": 201
+      },
+      "scroll": {
+        "frames_per_s": 61.7,
+        "frame_ms": {
+          "median": 16.4,
+          "p95": 16.4,
+          "max": 19.3
+        },
+        "gaps_over_25ms": 0,
+        "blank_frames": 0,
+        "px_per_s": 6009.9,
+        "px_per_input_unit": 1.0
+      },
+      "jump_to_end_ms": 6.1,
+      "end_memory": {
+        "pss_mib": 94.3,
+        "gpu_mib": 201
+      }
+    }
+  },
+  "busy": {
+    "react-native": {
+      "first_rows_ms": 212.9,
+      "start_memory": {
+        "pss_mib": 136.7,
+        "gpu_mib": 8
+      },
+      "row_updates_per_s": 30.3,
+      "tap": {
+        "ms": {
+          "median": 24.3,
+          "p95": 36.0,
+          "max": 38.1
+        },
+        "settled_ms": {
+          "median": 24.3,
+          "p95": 36.0,
+          "max": 38.1
+        },
+        "missed": 0
+      },
+      "key": {
+        "ms": {
+          "median": 29.6,
+          "p95": 41.2,
+          "max": 42.3
+        },
+        "settled_ms": {
+          "median": 29.6,
+          "p95": 41.2,
+          "max": 42.3
+        },
+        "missed": 0
+      },
+      "end_memory": {
+        "pss_mib": 169.1,
+        "gpu_mib": 8
+      }
+    },
+    "rune": {
+      "first_rows_ms": 66.4,
+      "start_memory": {
+        "pss_mib": 109.9,
+        "gpu_mib": 19
+      },
+      "row_updates_per_s": 30.3,
+      "tap": {
+        "ms": {
+          "median": 27.2,
+          "p95": 35.2,
+          "max": 44.2
+        },
+        "settled_ms": {
+          "median": 308.7,
+          "p95": 331.4,
+          "max": 339.0
+        },
+        "missed": 0
+      },
+      "key": {
+        "ms": {
+          "median": 10.8,
+          "p95": 18.7,
+          "max": 20.5
+        },
+        "settled_ms": {
+          "median": 10.8,
+          "p95": 18.7,
+          "max": 20.5
+        },
+        "missed": 0
+      },
+      "end_memory": {
+        "pss_mib": 109.4,
+        "gpu_mib": 19
+      }
+    },
+    "blood": {
+      "first_rows_ms": 263.8,
+      "start_memory": {
+        "pss_mib": 82.1,
+        "gpu_mib": 201
+      },
+      "row_updates_per_s": 30.3,
+      "tap": {
+        "ms": {
+          "median": 12.8,
+          "p95": 28.9,
+          "max": 34.7
+        },
+        "settled_ms": {
+          "median": 12.8,
+          "p95": 28.9,
+          "max": 34.7
+        },
+        "missed": 0
+      },
+      "key": {
+        "ms": {
+          "median": 12.3,
+          "p95": 24.8,
+          "max": 27.0
+        },
+        "settled_ms": {
+          "median": 12.3,
+          "p95": 24.8,
+          "max": 27.0
+        },
+        "missed": 0
+      },
+      "end_memory": {
+        "pss_mib": 83.1,
+        "gpu_mib": 201
+      }
+    }
+  }
+}
