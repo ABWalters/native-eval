@@ -1,0 +1,6 @@
+Package {
+    name: "bridge"
+    deps: [Dep { name: "ui", allow_ffi: true }]
+    ffi: Ffi { symbols: ["bridge_*"] }
+    batches: [Batch { name: "bridge", include: ["pkg/bridge/*.blood"] }]
+}

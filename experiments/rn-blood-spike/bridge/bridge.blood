@@ -1,0 +1,63 @@
+/// The C interface a C++ host needs from Blood's `ui` host: open, draw text, measure, wake, poll.
+/// Buffers are lent for the call only. `host` is the handle `bridge_open` returned.
+namespace bridge
+
+@export("bridge_open")
+pub fn bridge_open(w: u64, h: u64, title: [u8]) -> u64 {
+    provide { ui.WindowHost } {
+        ui.WindowHost.open(w, h, title, 0u64)
+    }
+}
+
+@export("bridge_close")
+pub fn bridge_close(host: u64) -> u64 {
+    provide { ui.WindowHost } {
+        ui.WindowHost.close(host)
+    }
+}
+
+/// Registers a font family or file path at face slot 16 or above, for drawing and measuring.
+@export("bridge_font")
+pub fn bridge_font(host: u64, face: u64, spec: [u8]) -> u64 {
+    provide { ui.WindowHost } {
+        ui.WindowHost.font(host, face, spec, 0u64)
+    }
+}
+
+/// Width in points of `text` in face slot `face`.
+@export("bridge_measure")
+pub fn bridge_measure(host: u64, text: [u8], size_pt: f32, face: u64) -> f32 {
+    provide { ui.WindowHost } {
+        let none: [u8] = []
+        ui.WindowHost.measure_text(host, text, size_pt, face, none)
+    }
+}
+
+/// Wakes a `bridge_poll` on another thread with an event of `kind`.
+@export("bridge_post")
+pub fn bridge_post(host: u64, kind: u64, a: i64) -> u64 {
+    provide { ui.WindowHost } {
+        ui.WindowHost.post_event(host, kind, 0u64, a, 0i64)
+    }
+}
+
+@export("bridge_poll")
+pub fn bridge_poll(host: u64, wait_ms: u64, mut ev: [ui.engine.HostEvent]) -> u64 {
+    provide { ui.WindowHost } {
+        ui.WindowHost.poll(host, wait_ms, mut ev)
+    }
+}
+
+/// Draws one frame of text runs; 0 when the compositor is not ready for another frame.
+@export("bridge_present")
+pub fn bridge_present(host: u64, runs: [ui.engine.TextRun], text: [u8]) -> u64 {
+    provide { ui.WindowHost } {
+        let quads: [ui.engine.QuadInst] = []
+        let tris: [ui.engine.TriInst] = []
+        let icons: [ui.engine.IconRun] = []
+        let strokes: [ui.engine.StrokeInst] = []
+        let images: [ui.engine.ImageInst] = []
+        let clips: [ui.engine.ClipRect] = []
+        ui.WindowHost.present_frame(host, quads, tris, icons, runs, text, strokes, images, clips, 0u64, 0u64)
+    }
+}
