@@ -17,6 +17,12 @@ pub struct State {
     /// The field being typed in. React's value lags the keys, so it is kept until acknowledged.
     draft: Option<Draft> = .None
     pan: u64 = 0u64
+    /// `PR_TRACE=1`: log when each step happens (`harness/stress/trace.py`).
+    trace: bool = false
+}
+
+fn trace(on: bool, event: str, bytes: u64) needs { std.sys.Stdio } {
+    if on { std.sys.Stdio.eprintln("TRACE ${std.perf.now_ns() / 1000u64} host $event $bytes") }
 }
 
 /// The app's own typefaces, copied next to the binary by `stage.sh`.
@@ -44,17 +50,21 @@ fn receive(mut s: State) -> bool needs { std.sys.Stdio, std.os.Libc } {
     if !readable() { return true }
     let n = try { std.sys.Stdio.read_in(mut s.pending)? } catch { std.sys.IoError { .. } => 0u64 }
     if n == 0u64 { return false }
+    trace(s.trace, "read", n)
     let bytes = s.pending.view_of()
     let start = 0u64
     for end in 0..bytes.len() {
         if bytes[end] != '\n' { continue }
+        trace(s.trace, "line", end - start)
         try {
             let command: Command = std.json.decode_bytes(bytes[start..end])?
+            trace(s.trace, "decoded", end - start)
             if command.clipboard is .Some(text) { s.clipboard = .Some(text.clone()) }
             if command.tree is .Some(tree) {
                 let next = tree.clone()
                 if s.draft is .Some(draft) { restore(mut next, draft) }
                 s.tree = .Some(move next)
+                trace(s.trace, "applied", end - start)
             }
         } catch {
             std.json.Bad { .. } => std.sys.Stdio.eprintln("pocket-review: bad line from React")
@@ -84,6 +94,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.S
             out.push_str("{\"type\":\"press\",\"id\":")
             out.push_u64(id)
             out.push_str("}\n")
+            trace(s.trace, "press", id)
             if !send(out) { cmds.quit() }
         }
         .Typed { id, text } => {
@@ -99,6 +110,7 @@ fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.S
             out.push_u64(id)
             out.push_str(",\"value\":")
             out.push_str(std.json.encode(text))
+            trace(s.trace, "typed", seq)
             out.push_str(",\"seq\":")
             out.push_u64(seq)
             out.push_str("}\n")
@@ -137,7 +149,8 @@ pub fn main() -> u8 {
             let r = ui.app.Runner.open<ui.app.Main, Msg>()
             defer r.close()
             r.set_fonts(fonts())
-            let state = State { pending: std.bytes.Bytes.new() }
+            let traced = try { std.os.env("PR_TRACE")? != "" } catch { std.NotFound {} => false }
+            let state = State { pending: std.bytes.Bytes.new(), trace: traced }
             loop {
                 let more = r.next(
                     mut state,
@@ -146,7 +159,11 @@ pub fn main() -> u8 {
                         sh.on_close(Msg.Quit)
                         sh.fd(0i32, Msg.Input)
                     },
-                    { _, app, mut v => draw(app, mut v) },
+                    { _, app, mut v =>
+                        trace(app.trace, "draw", 0u64)
+                        draw(app, mut v)
+                        trace(app.trace, "drawn", 0u64)
+                    },
                     update,
                 )
                 if !more { break }

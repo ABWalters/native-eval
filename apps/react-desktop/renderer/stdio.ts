@@ -1,11 +1,15 @@
 // JSON lines on stdin and stdout.
 import * as os from "qjs:os";
 import * as std from "qjs:std";
+import { trace } from "./trace.ts";
 import { decodeUtf8 } from "./utf8.ts";
 
 export function send(message: object): void {
-  std.out.puts(`${JSON.stringify(message)}\n`);
+  const line = `${JSON.stringify(message)}\n`;
+  trace("serialised", line.length);
+  std.out.puts(line);
   std.out.flush();
+  trace("written", line.length);
 }
 
 export function receive(onLine: (line: string) => void): void {
@@ -19,6 +23,7 @@ export function receive(onLine: (line: string) => void): void {
       // Decode whole lines only, so a character split across reads stays intact.
       if (byte !== 10) pending.push(byte);
       else {
+        trace("event", pending.length);
         onLine(decodeUtf8(new Uint8Array(pending)));
         pending = [];
       }

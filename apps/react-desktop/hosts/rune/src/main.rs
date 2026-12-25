@@ -8,8 +8,10 @@ use rune_embed::{EmbedOptions, build_app, encode_event_json, parse_command_json}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (app, handle) = build_app(EmbedOptions::new().title("Pocket Review").size(390.0, 844.0));
-    handle.set_on_event(|event| {
+    let tracing = std::env::var_os("PR_TRACE").is_some();
+    handle.set_on_event(move |event| {
         if let Ok(line) = encode_event_json(&event) {
+            trace(tracing, "event", line.len());
             let mut out = std::io::stdout().lock();
             // A closed pipe means React is gone; the reader thread ends the window.
             let _ = writeln!(out, "{line}").and_then(|()| out.flush());
@@ -21,6 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
             let Ok(line) = line else { break };
+            trace(tracing, "line", line.len());
             if let Some(text) = clipboard_text(&line) {
                 let offer = rune::ClipboardOffer::new().text(text);
                 if let Err(error) = rune::clipboard::clipboard_write_formats(offer) {
@@ -30,7 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             match parse_command_json(&line) {
                 Ok(command) => {
+                    trace(tracing, "decoded", line.len());
                     commands.dispatch(command);
+                    trace(tracing, "applied", line.len());
                     let _ = first_tree.try_send(());
                 }
                 Err(error) => eprintln!("pocket-review: bad line from React: {error}"),
@@ -44,6 +49,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|_| "React did not send a first tree")?;
     app.try_run().map_err(|error| format!("Rune failed: {error}"))?;
     Ok(())
+}
+
+/// `PR_TRACE=1`: log when each step happens (`harness/stress/trace.py`).
+fn trace(on: bool, event: &str, bytes: usize) {
+    if on {
+        let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // Sound: `now` is a valid place to write.
+        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+        let us = now.tv_sec * 1_000_000 + now.tv_nsec / 1000;
+        eprintln!("TRACE {us} host {event} {bytes}");
+    }
 }
 
 fn clipboard_text(line: &str) -> Option<String> {

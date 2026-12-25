@@ -6,6 +6,7 @@ import Reconciler from "react-reconciler";
 import { DefaultEventPriority } from "react-reconciler/constants";
 import App from "#app";
 import { receive, send } from "./stdio.ts";
+import { trace } from "./trace.ts";
 import { encoder, isTextLeaf, type Child, type Instance, type Props, type TextLeaf } from "./encode.ts";
 
 type Container = { children: Instance[] };
@@ -139,8 +140,10 @@ const host = {
   shouldSetTextContent: () => false,
   prepareForCommit: () => null,
   resetAfterCommit(container: Container) {
+    trace("committed");
     const child = container.children[0];
     const tree = child ? encode(child) : null;
+    trace("encoded");
     if (tree) send({ cmd: "replace_tree", tree });
   },
   getPublicInstance: (instance: Instance) => instance,
@@ -165,6 +168,7 @@ const host = {
 } satisfies SupportedHostConfig;
 
 // The full DefinitelyTyped config includes unsupported browser/experimental hooks.
+trace("loaded");
 const reconciler = Reconciler(host as unknown as HostConfig);
 const container: Container = { children: [] };
 const root = reconciler.createContainer(
