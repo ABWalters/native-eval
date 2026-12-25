@@ -145,15 +145,6 @@ def scroll(screen, scenario, tops, notch=False):
     screen.client.move(195, 400)
     screen.sleep(0.3)
     scale = calibrate(screen, x, total, tops, notch)
-    result = drive(screen, x, total, tops, notch, scale)
-    # Some toolkits scale a large step unlike the small ones calibration sends: go again.
-    if abs(result["px_per_s"] / SCROLL_SPEED - 1) > 0.1:
-        scale *= result["px_per_s"] / SCROLL_SPEED
-        result = drive(screen, x, total, tops, notch, scale)
-    return result
-
-
-def drive(screen, x, total, tops, notch, scale):
     delta = SCROLL_SPEED / SCROLL_HZ / scale
     frames = []
 
