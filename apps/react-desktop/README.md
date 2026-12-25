@@ -8,7 +8,7 @@ each commit into a JSON tree, and a host window draws it. There are two hosts fo
 ```sh
 harness/setup-blood.sh          # Blood host only
 just run  react-blood linux     # Blood's `ui` draws the tree
-just run  react-rune linux      # Rune's `rune-embed` draws the tree
+just run  react-rune linux      # Rune draws the tree
 just test react-blood linux     # type check, host draw tests, shared checklist
 ```
 
@@ -18,18 +18,29 @@ there is no layout measurement, animation, native module or developer tooling.
 ## What is reused
 
 `apps/react-native/App.tsx` and `src/` (about 1,560 lines: screens, components, hooks and logic)
-are bundled **unchanged** for both hosts. `shims/` stands in for `react-native` (six names),
+are bundled **unchanged** for both hosts. `shims/` stands in for `react-native` (including `FlatList`),
 `expo-clipboard`, `expo-font`, `expo-status-bar`, safe areas and the Lucide icons.
 
 | Part | Lines, about | Shared |
 | --- | --- | --- |
 | App code from `apps/react-native` | 1,560 | both |
 | `renderer/`, `shims/`, `build.mjs` | 700 | both |
-| `hosts/blood/` | 850, plus 100 of tests | Blood |
-| `hosts/rune/` | 55 (`rune-embed` does the drawing) | Rune |
+| `hosts/blood/` | 1,000, plus 100 of tests | Blood |
+| `hosts/rune/` | 550 | Rune |
 
-A screen that uses more of React Native (lists, images, modals, animation, measurement) needs
-more shim and host code first.
+A screen that uses more of React Native (images, modals, animation, measurement) needs more shim
+and host code first.
+
+## Long lists
+
+`FlatList` (`shims/flat-list.tsx`) scrolls in the host, on Blood's `VList` or Rune's
+`virtual_rows`. React renders only the rows around what shows, when the host asks for them, so a
+scroll does not wait for React: a row that has not arrived is blank space of its height. Row heights
+cross the pipe once, so give `getItemLayout`; without it every row is 44 points. `scrollToEnd`,
+`scrollToIndex`, `scrollToOffset` and `onEndReached` work. There is no header, footer, separator,
+section list, horizontal list or `onScroll`.
+
+A plain `ScrollView` still sends every child in every tree.
 
 ## What each host misses
 
@@ -38,17 +49,16 @@ line, type a note, Add, Copy with the clipboard read back.
 
 | | Blood | Rune |
 | --- | --- | --- |
-| Syntax colouring | yes | **no**: `rune-embed` text has one colour |
+| Syntax colouring | yes | yes |
 | Icons | Lucide, drawn as lines | **characters**; Copy and file icons are blank |
-| Dividers and one-side borders | yes | **no**: inbox rows and file cards run together |
+| Dividers and one-side borders | yes | yes, one colour a box |
 | Shadows | yes | **no** |
 | Note field | **one line** of text in a tall box | wraps; no caret seen |
 | Placeholder | **shows "Note text"**, which the app lacks | none, as the app |
 | Heading letter spacing | **no** | yes |
 | Wrapping rows of buttons | **no**: labels wrap inside the buttons | yes |
-
-Rune's gaps are limits of `rune-embed`'s tree. A Rune host that drew the tree itself could close
-them, at about the cost of `hosts/blood/`.
+| Emoji | **no**: boxes | yes |
+| Accessibility tree on Linux | **no** | yes |
 
 ## The checklist
 
