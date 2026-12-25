@@ -16,3 +16,7 @@ test stack target:
 # Screenshot the inbox and PR #12's diff into harness/shots/.
 shot stack target:
     harness/stack.sh shot {{stack}} {{target}}
+
+# Open a stress screen (list | diff | busy) on your own display (spec/stress.md).
+stress stack scenario:
+    harness/stress/stack.sh run {{stack}} {{scenario}}
