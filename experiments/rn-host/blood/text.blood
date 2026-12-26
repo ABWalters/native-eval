@@ -132,7 +132,8 @@ pub fn layout(host: u64, n: Node, room: f32, mut segs: Vec<Seg>) -> (f32, f32) n
 }
 
 /// Lays out again the texts whose content or width changed.
-pub fn settle_text(host: u64, mut s: Scene) needs { ui.WindowHost } {
+pub fn settle_text(host: u64, mut s: Scene) -> u64 needs { ui.WindowHost } {
+    let done = 0u64
     for k in 0..s.stale.len() {
         if slot(s, s.stale[k]) is .Some(i) {
             if !s.nodes[i].stale { continue }
@@ -143,9 +144,11 @@ pub fn settle_text(host: u64, mut s: Scene) needs { ui.WindowHost } {
             let (_, height) = layout(host, s.nodes[i], room, mut segs)
             s.nodes[i].text_h = height
             s.nodes[i].segs = move segs
+            done += 1u64
         }
     }
     s.stale.truncate(0u64)
+    done
 }
 
 /// The size of a text block in `max_width` 64ths of a point (negative: unlimited), as 64ths: width

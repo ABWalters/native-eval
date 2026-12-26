@@ -65,15 +65,15 @@ priv fn caret(s: Scene, i: u64, x: f32, y: f32, alpha: f32, mut out: Vec<Item>) 
 }
 
 /// `left`, `top`: where the parent's children start, its scroll taken off.
-priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: f32, mut out: Vec<Item>) {
-    let .Some(i) = slot(s, tag) else { return }
-    if (s.nodes[i].flags & HIDDEN) != 0 { return }
+priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: f32, mut out: Vec<Item>) -> u64 {
+    let .Some(i) = slot(s, tag) else { return 0u64 }
+    if (s.nodes[i].flags & HIDDEN) != 0 { return 1u64 }
     let x = left + s.nodes[i].x
     let y = top + s.nodes[i].y
     let w = s.nodes[i].w
     let h = s.nodes[i].h
     // Boxes a scroll view or a clip does not show are not drawn.
-    if h > 0.0 && (x + w <= view.x || x >= view.x + view.w || y + h <= view.y || y >= view.y + view.h) { return }
+    if h > 0.0 && (x + w <= view.x || x >= view.x + view.w || y + h <= view.y || y >= view.y + view.h) { return 1u64 }
     let alpha = inherited * s.nodes[i].opacity
     let at = ui.Rect.new(x, y, w, h)
     let fill = s.nodes[i].fill
@@ -100,16 +100,16 @@ priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: 
     if clips { out.push(.Clip { at: inner, radius, tag }) }
     let cx = x - s.nodes[i].sx
     let cy = y - s.nodes[i].sy
+    let visited = 1u64
     for k in 0..s.nodes[i].children.len() {
-        walk(s, s.nodes[i].children[k], cx, cy, inner, alpha, mut out)
+        visited += walk(s, s.nodes[i].children[k], cx, cy, inner, alpha, mut out)
     }
     if clips { out.push(.End) }
+    visited
 }
 
-pub fn flatten(s: Scene, width: f32, height: f32) -> Vec<Item> {
-    let out: Vec<Item> = []
+pub fn flatten(s: Scene, width: f32, height: f32, mut out: Vec<Item>) -> u64 {
     walk(s, s.root, 0.0, 0.0, ui.Rect.new(0.0, 0.0, width, height), 1.0, mut out)
-    out
 }
 
 priv fn fixed(pt: f32) -> ui.Sizing { ui.Sizing.Fixed { pt } }
@@ -213,8 +213,12 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
     i
 }
 
-pub fn draw(s: Scene, width: f32, height: f32, mut v: ui.View<Msg>) {
-    let items = flatten(s, width, height)
+/// Returns the nodes gone over and the marks painted, for the benchmark.
+pub fn draw(s: Scene, width: f32, height: f32, mut v: ui.View<Msg>) -> (u64, u64) {
+    let items: Vec<Item> = []
+    let visited = flatten(s, width, height, mut items)
+    let paints = 0u64
+    for i in 0u64..items.len() { if paintable(items, i) { paints += 1u64 } }
     let window = ui.Rect.new(0.0, 0.0, width, height)
     v.col("root", ui.Box { h: ui.Sizing.Fill }) { mut v =>
         let stack = v.open_stack("frame", ui.Box { h: ui.Sizing.Fill })
@@ -230,6 +234,7 @@ pub fn draw(s: Scene, width: f32, height: f32, mut v: ui.View<Msg>) {
             }
         }
     }
+    (visited, paints)
 }
 
 /// The topmost node at a point that takes the pointer.
