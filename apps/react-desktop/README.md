@@ -1,5 +1,9 @@
 # React Native screens on a native desktop GUI
 
+Frozen: add no features here. New React desktop work goes in
+[experiments/rn-host](../../experiments/rn-host). This app goes once that host has a native virtual
+list and matches this one's jump-to-end time.
+
 The [React Native app](../react-native) running on Linux without React Native's own views: its
 React code runs in [QuickJS-ng](https://github.com/quickjs-ng/quickjs), a custom
 [React reconciler](https://github.com/facebook/react/tree/main/packages/react-reconciler) turns
