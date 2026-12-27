@@ -8,6 +8,8 @@ pub struct State {
     host: u64 = 0u64
     /// The node the pointer went down on.
     pressed: i32 = 0
+    /// The field that has the keyboard, or 0.
+    focused: i32 = 0
 }
 
 pub enum Msg {
@@ -15,10 +17,21 @@ pub enum Msg {
     Pointer { phase: u64, x: f32, y: f32 }
     Wheel { x: f32, y: f32, dx: f32, dy: f32 }
     Typed { tag: i32, text: str }
-    /// The three of a multi-line field, which this library edits itself.
-    Focus { tag: i32 }
+    Focused { tag: i32, on: bool }
+    Submit { tag: i32 }
+    /// The rest are for a multi-line field, which this library edits itself.
     Insert { tag: i32, text: str }
-    Erase { tag: i32 }
+    Key { tag: i32, key: ui.KeyIn, mods: ui.Mods }
+    Point { tag: i32, x: f32, y: f32, clicks: u32, extend: bool }
+    Dropped
+}
+
+/// Tells the host that a field took or lost the keyboard, once for each change.
+priv fn focused(mut s: State, tag: i32, on: bool) needs { Shim } {
+    if on == (s.focused == tag) { return }
+    s.focused = if on { tag } else { 0 }
+    s.scene.focus = s.focused
+    let _ = Shim.focus(tag.to_u64(), if on { 1u64 } else { 0u64 })
 }
 
 /// Carries out what the host queued while it was called.
@@ -39,6 +52,14 @@ priv fn take(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost }
         apply(mut s.scene, std.buf.slice<i32>(words, 0u64, nwords), std.buf.slice<u8>(blob, 0u64, nbytes))
     }
     let _ = Shim.laid_out(settle_text(s.host, mut s.scene))
+    if slot(s.scene, s.focused) is .Some(i) {
+        if own(s.scene.nodes[i]) { follow(s.host, mut s.scene.nodes[i]) }
+        // A field that stops being editable gives up the keyboard.
+        if !s.scene.nodes[i].editable {
+            focused(mut s, s.focused, false)
+            cmds.focus(ui.Id.none())
+        }
+    }
     let _ = Shim.applying(0u64)
     let len = Shim.clipboard_len()
     if len > 0u64 {
@@ -49,6 +70,12 @@ priv fn take(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost }
         }
         let copied = std.text.from_utf8_lossy(std.buf.slice<u8>(text, 0u64, len - 1u64))
         let _ = ui.engine.host_clipboard_write(s.host, copied)
+    }
+    let found = Shim.wanted()
+    if found != 0u64 && s.scene.want != 0 {
+        // A blur only takes the keyboard from the field React named.
+        if s.scene.want > 0 { cmds.focus(ui.Id { bits: found }) } else if s.focused == -s.scene.want { cmds.focus(ui.Id.none()) }
+        s.scene.want = 0
     }
     if Shim.quitting() != 0u64 { cmds.quit() }
 }
@@ -65,7 +92,6 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Shim
         .Pump => { let _ = Shim.drain() }
         .Pointer { phase, x, y } => {
             if phase == 0u64 {
-                s.scene.focus = 0
                 s.pressed = if hit(s.scene, s.scene.root, 0.0, 0.0, x, y) is .Some(tag) { tag } else { 0 }
             }
             if s.pressed != 0 {
@@ -73,26 +99,31 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Shim
             }
         }
         .Wheel { x, y, dx, dy } => { let _ = Shim.wheel(x, y, dx, dy) }
-        .Focus { tag } => s.scene.focus = tag
+        .Focused { tag, on } => focused(mut s, tag, on)
+        .Submit { tag } => {
+            if slot(s.scene, tag) is .Some(i) {
+                let _ = Shim.submit(tag.to_u64())
+                if s.scene.nodes[i].blurs { cmds.focus(ui.Id.none()) }
+            }
+        }
         .Insert { tag, text } => {
             if slot(s.scene, tag) is .Some(i) {
-                std.text.push(mut s.scene.nodes[i].value, text)
-                edited(mut s, tag, i)
+                if insert(mut s.scene.nodes[i], text) { edited(mut s, tag, i) }
             }
         }
-        .Erase { tag } => {
+        .Key { tag, key: k, mods } => {
             if slot(s.scene, tag) is .Some(i) {
-                let value = s.scene.nodes[i].value.clone()
-                let n = value.len()
-                if n > 0u64 {
-                    n -= 1u64
-                    // Back over the continuation bytes of a UTF-8 character.
-                    while n > 0u64 && (value.byte(n) & 0xC0u8) == 0x80u8 { n -= 1u64 }
-                    s.scene.nodes[i].value = value[0u64..n].clone()
-                    edited(mut s, tag, i)
-                }
+                if key(s.host, mut s.scene.nodes[i], k, mods) { edited(mut s, tag, i) }
             }
         }
+        .Point { tag, x, y, clicks, extend } => {
+            // A move without a press is the pointer passing over.
+            if clicks > 0u32 { s.scene.drag = tag }
+            if s.scene.drag == tag {
+                if slot(s.scene, tag) is .Some(i) { point(s.host, mut s.scene.nodes[i], x, y, clicks, extend) }
+            }
+        }
+        .Dropped => s.scene.drag = 0
         .Typed { tag, text } => {
             if slot(s.scene, tag) is .Some(i) { s.scene.nodes[i].value = text.clone() }
             let _ = Shim.text(tag.to_u64(), ui.engine.shell_bytes(text))
@@ -126,7 +157,7 @@ pub fn run(width: u64, height: u64) -> u64 {
                 },
                 { _, s, mut v =>
                     let _ = Shim.drawing()
-                    let (visited, paints) = draw(s.scene, s.width, s.height, mut v)
+                    let (visited, paints) = draw(s.host, s.scene, s.width, s.height, mut v)
                     let _ = Shim.drawn(visited, paints)
                 },
                 update,

@@ -1,0 +1,291 @@
+/// Editing for a multi-line field. Blood's own editor takes no keys under `ui.app` and paints no
+/// caret or selection, so this joins its public parts: `ui.doc.Document` holds the text and its
+/// history, `ui.edit_key` and `ui.edit_step` give the chords and caret steps of Blood's single-line
+/// field, and the lines come from this library's own text layout.
+namespace rnblood
+
+pub fn line_height(n: Node) -> f32 { n.input_size * 1.21 }
+
+/// What the field shows for `from..to`: the text, or a dot for each character of a password.
+pub fn shown(n: Node, from: u64, to: u64) -> str {
+    if !n.secure { return n.value[from..to].clone() }
+    let out: str = ""
+    let count = bounds(n.value, from, to).len()
+    for _ in 1u64..count { out.push("•") }
+    out
+}
+
+/// The room left above the first line: a single line sits in the middle of its field.
+pub fn pad_top(n: Node) -> f32 {
+    let spare = n.h - n.inset.b - n.inset.d - line_height(n)
+    n.inset.b + if n.multiline { 0.0 } else { std.num.max(0.0, spare / 2.0) }
+}
+
+/// How far a multi-line field is scrolled up: the kept amount, but never past its last line.
+pub fn shift_of(n: Node) -> f32 {
+    if !n.multiline { return 0.0 }
+    let room = n.h - n.inset.b - n.inset.d
+    let text = n.starts.len().to_f32() * line_height(n)
+    if n.value.len() == 0u64 { 0.0 } else { std.num.max(0.0, std.num.min(n.shift, text - room)) }
+}
+
+/// How far a single-line field is scrolled to the left.
+pub fn slide_of(n: Node) -> f32 { if n.multiline || n.value.len() == 0u64 { 0.0 } else { n.shift } }
+
+/// Scrolls as little as shows the caret.
+pub fn follow(host: u64, mut n: Node) needs { ui.WindowHost } {
+    if n.multiline {
+        let lh = line_height(n)
+        let top = caret_line(n).to_f32() * lh
+        let room = n.h - n.inset.b - n.inset.d
+        n.shift = std.num.min(std.num.max(shift_of(n), top + lh - room), top)
+        return
+    }
+    let room = n.w - n.inset.a - n.inset.c - 1.0
+    let at = offset_x(host, n, n.caret)
+    let all = offset_x(host, n, n.value.len())
+    let kept = std.num.max(0.0, std.num.min(n.shift, all - room))
+    n.shift = std.num.min(std.num.max(kept, at - room), at)
+}
+
+/// The bytes of visual line `i`, without the newline or the space it breaks at.
+priv fn line_span(n: Node, i: u64) -> (u64, u64) {
+    let from = std.num.min(n.starts[i], n.value.len())
+    if i + 1u64 >= n.starts.len() { return (from, n.value.len()) }
+    let to = std.num.min(n.starts[i + 1u64], n.value.len())
+    let last = if to > from { n.value.byte(to - 1u64) } else { 0u8 }
+    if last == '\n' || last == ' ' { to -= 1u64 }
+    (from, to)
+}
+
+pub fn line_of(n: Node, at: u64) -> u64 {
+    let i = 0u64
+    while i + 1u64 < n.starts.len() && n.starts[i + 1u64] <= at { i += 1u64 }
+    i
+}
+
+/// The line the caret is on. Where a word is broken, one position ends a line and starts the next.
+pub fn caret_line(n: Node) -> u64 {
+    let line = line_of(n, n.caret)
+    if !n.trail || line == 0u64 || n.starts[line] != n.caret { return line }
+    let (_, end) = line_span(n, line - 1u64)
+    if end == n.caret { line - 1u64 } else { line }
+}
+
+/// How far `at` is from the left of `line`.
+pub fn offset_on(host: u64, n: Node, line: u64, at: u64) -> f32 needs { ui.WindowHost } {
+    if n.value.len() == 0u64 || n.starts.len() == 0u64 { return 0.0 }
+    let (from, _) = line_span(n, line)
+    if at <= from { return 0.0 }
+    width_of(host, shown(n, from, at), n.input_size, n.input_face)
+}
+
+pub fn offset_x(host: u64, n: Node, at: u64) -> f32 needs { ui.WindowHost } {
+    offset_on(host, n, line_of(n, at), at)
+}
+
+/// The caret position nearest `x` on line `i`.
+priv fn nearest(host: u64, n: Node, i: u64, x: f32) -> u64 needs { ui.WindowHost } {
+    let (from, _) = line_span(n, i)
+    let (_, to) = line_span(n, i)
+    let ends = bounds(n.value, from, to)
+    let low = 0u64
+    let high = ends.len() - 1u64
+    // The first position at or past `x`, then the closer of it and the one before.
+    while low < high {
+        let mid = (low + high) / 2u64
+        let w = width_of(host, shown(n, from, ends[mid]), n.input_size, n.input_face)
+        if w < x { low = mid + 1u64 } else { high = mid }
+    }
+    if low == 0u64 { return from }
+    let left = width_of(host, shown(n, from, ends[low - 1u64]), n.input_size, n.input_face)
+    let right = width_of(host, shown(n, from, ends[low]), n.input_size, n.input_face)
+    if x < (left + right) / 2.0 { ends[low - 1u64] } else { ends[low] }
+}
+
+priv fn move_to(mut n: Node, at: u64, extend: bool) {
+    n.caret = at
+    if !extend { n.anchor = at }
+    n.goal = -1.0
+    n.trail = false
+}
+
+/// Takes `n`'s text from the document after it changed.
+priv fn took(mut n: Node, delta: ui.doc.EditDelta) {
+    n.value = n.doc.to_str()
+    n.caret = std.num.min(delta.at + delta.inserted_len, n.value.len())
+    n.anchor = n.caret
+    n.goal = -1.0
+    n.trail = false
+}
+
+/// Replaces the selection, or `from..to` when given one. True when the text changed.
+priv fn replace(mut n: Node, from: u64, to: u64, text: str) -> bool {
+    let rev = n.doc.rev()
+    let selection = ui.doc.Selection { anchor: from, caret: to }
+    if n.doc.apply(rev, .Replace { selection, text: text.clone() }) is .Some(delta) {
+        took(mut n, delta)
+        return true
+    }
+    // The document makes no edit when the text is what is selected already. The caret still ends
+    // up after it, or the next key would replace it.
+    let lo = std.num.min(from, to)
+    let hi = std.num.max(from, to)
+    if n.value[lo..hi] == text { move_to(mut n, hi, false) }
+    false
+}
+
+pub fn insert(mut n: Node, text: str) -> bool {
+    let from = n.anchor
+    let to = n.caret
+    let clean = if n.multiline { text.clone() } else { ui.field_single_line(text) }
+    replace(mut n, from, to, clean)
+}
+
+/// The host replaced the value: the caret keeps its distance from the end.
+pub fn reset(mut n: Node, move value: str) {
+    let after = n.value.len() - std.num.min(n.caret, n.value.len())
+    n.value = move value
+    n.doc = ui.doc.Document.new(n.value.clone(), ui.doc.HistoryLimit {})
+    let bytes = ui.engine.shell_bytes(n.value)
+    let len = n.value.len()
+    n.caret = ui.edit_snap(bytes.view_of(), 0u64, len, len - std.num.min(after, len))
+    n.anchor = n.caret
+    n.goal = -1.0
+    n.trail = false
+}
+
+priv fn clipboard_out(host: u64, n: Node) -> bool needs { ui.WindowHost } {
+    let from = std.num.min(n.anchor, n.caret)
+    let to = std.num.max(n.anchor, n.caret)
+    !n.secure && from < to && ui.engine.host_clipboard_write(host, n.value[from..to].clone())
+}
+
+priv fn vertical(host: u64, mut n: Node, down: bool, extend: bool) needs { ui.WindowHost } {
+    if n.starts.len() == 0u64 { return }
+    let line = caret_line(n)
+    let goal = if n.goal >= 0.0 { n.goal } else { offset_on(host, n, line, n.caret) }
+    let last = n.starts.len() - 1u64
+    let to = if down { std.num.min(line + 1u64, last) } else { line - std.num.min(line, 1u64) }
+    // Past the first and last lines are the ends of the text.
+    let at = if to != line { nearest(host, n, to, goal) } else if down { n.value.len() } else { 0u64 }
+    move_to(mut n, at, extend)
+    n.trail = line_of(n, at) != to
+    n.goal = goal
+}
+
+/// Carries out a key. True when the text changed.
+pub fn key(host: u64, mut n: Node, key: ui.KeyIn, mods: ui.Mods) -> bool needs { ui.WindowHost } {
+    if key is .Enter { return n.multiline && insert(mut n, "\n") }
+    if key is .Up || key is .Down {
+        vertical(host, mut n, key is .Down, mods.shift)
+        return false
+    }
+    match ui.edit_key(key, mods) {
+        .Pass => key is .Space && !mods.cmd && !mods.ctrl && insert(mut n, " ")
+        .SelectAll => {
+            n.anchor = 0u64
+            n.caret = n.value.len()
+            false
+        }
+        .Copy => {
+            let _ = clipboard_out(host, n)
+            false
+        }
+        .Cut => clipboard_out(host, n) && insert(mut n, "")
+        .Paste => match ui.engine.host_clipboard_read(host) {
+            .Some(text) => text.len() > 0u64 && insert(mut n, text)
+            .None => false
+        }
+        .Undo => {
+            let rev = n.doc.rev()
+            if n.doc.apply(rev, .Undo) is .Some(delta) { took(mut n, delta); true } else { false }
+        }
+        .Redo => {
+            let rev = n.doc.rev()
+            if n.doc.apply(rev, .Redo) is .Some(delta) { took(mut n, delta); true } else { false }
+        }
+        .Move { unit, right, extend } => {
+            // A password gives away no word boundaries.
+            let unit: ui.CaretUnit = if n.secure && unit is .Word { .Line } else { unit }
+            let at = if unit is .Line {
+                // Home and End go to the ends of the line, with Control to the ends of the text.
+                if mods.cmd || n.starts.len() == 0u64 {
+                    if right { n.value.len() } else { 0u64 }
+                } else {
+                    let (from, to) = line_span(n, caret_line(n))
+                    if right { to } else { from }
+                }
+            } else if !extend && unit is .Grapheme && n.anchor != n.caret {
+                if right { std.num.max(n.anchor, n.caret) } else { std.num.min(n.anchor, n.caret) }
+            } else {
+                let bytes = ui.engine.shell_bytes(n.value)
+                ui.edit_step(bytes.view_of(), 0u64, n.value.len(), n.caret, right, unit)
+            }
+            move_to(mut n, at, extend)
+            n.trail = unit is .Line && right
+            false
+        }
+        .Delete { unit, right } => {
+            if n.anchor != n.caret { return insert(mut n, "") }
+            let bytes = ui.engine.shell_bytes(n.value)
+            let to = ui.edit_step(bytes.view_of(), 0u64, n.value.len(), n.caret, right, unit)
+            let from = n.caret
+            replace(mut n, from, to, "")
+        }
+    }
+}
+
+/// The position under a point of the field, and its line.
+priv fn under(host: u64, n: Node, x: f32, y: f32) -> (u64, u64) needs { ui.WindowHost } {
+    let row = std.num.max(0.0, (y - pad_top(n) + shift_of(n)) / line_height(n))
+    let line = std.num.min(row.to_u64(), n.starts.len() - 1u64)
+    (nearest(host, n, line, x - n.inset.a + slide_of(n)), line)
+}
+
+/// What `clicks` presses at `at` select: nothing, the word or the line.
+priv fn unit_at(n: Node, at: u64, line: u64, clicks: u32) -> (u64, u64) {
+    if clicks < 2u32 { return (at, at) }
+    // A password has no words to pick out.
+    if n.secure { return (0u64, n.value.len()) }
+    if clicks >= 3u32 { return line_span(n, line) }
+    let bytes = ui.engine.shell_bytes(n.value)
+    ui.edit_run(bytes.view_of(), 0u64, n.value.len(), at)
+}
+
+/// A press (`clicks` 1 to 3) or a drag (0) at a point of the field.
+pub fn point(host: u64, mut n: Node, x: f32, y: f32, clicks: u32, extend: bool)
+    needs { ui.WindowHost } {
+    if n.value.len() == 0u64 || n.starts.len() == 0u64 { return }
+    // A pointer that trembles while held is not a drag.
+    if clicks == 0u32 {
+        let far = std.num.max(std.f32.abs(x - n.press_x), std.f32.abs(y - n.press_y))
+        if !n.dragged && far < 4.0 { return }
+        n.dragged = true
+    }
+    let (at, line) = under(host, n, x, y)
+    if clicks > 0u32 {
+        let (from, to) = unit_at(n, at, line, clicks)
+        n.press_x = x
+        n.press_y = y
+        n.press_from = if extend { n.anchor } else { from }
+        n.press_to = if extend { n.anchor } else { to }
+        n.press_clicks = clicks
+        n.dragged = false
+        n.anchor = n.press_from
+        n.caret = if extend { at } else { to }
+        n.trail = line_of(n, at) != line
+    } else {
+        // A drag keeps what the press selected, and grows by the same unit.
+        let (from, to) = unit_at(n, at, line, n.press_clicks)
+        if at < n.press_from {
+            n.anchor = n.press_to
+            n.caret = from
+        } else {
+            n.anchor = n.press_from
+            n.caret = std.num.max(to, n.press_to)
+        }
+        n.trail = line_of(n, at) != line
+    }
+    n.goal = -1.0
+}

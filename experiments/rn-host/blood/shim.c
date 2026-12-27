@@ -265,6 +265,32 @@ uint64_t rn_shim_wheel(float x, float y, float dx, float dy) {
   return 0;
 }
 
+uint64_t rn_shim_focus(uint64_t tag, uint64_t on) {
+  callbacks.focus(callbacks.ctx, (int32_t)tag, (int32_t)on);
+  return 0;
+}
+
+/* Blood names a field only while drawing it, and takes a focus request only while carrying out a
+ * message: the draw leaves the name here and wakes the loop. */
+static uint64_t found_id;
+
+uint64_t rn_shim_found(uint64_t id) {
+  found_id = id;
+  shim_wake();
+  return 0;
+}
+
+uint64_t rn_shim_wanted(void) {
+  uint64_t id = found_id;
+  found_id = 0;
+  return id;
+}
+
+uint64_t rn_shim_submit(uint64_t tag) {
+  callbacks.submit(callbacks.ctx, (int32_t)tag);
+  return 0;
+}
+
 uint64_t rn_shim_text(uint64_t tag, const uint8_t *utf8, uint64_t len) {
   callbacks.text(callbacks.ctx, (int32_t)tag, utf8, (uint32_t)len);
   return 0;

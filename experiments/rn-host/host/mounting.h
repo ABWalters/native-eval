@@ -24,6 +24,7 @@ class Mounting {
   void wheel(float x, float y, float dx, float dy);
   void text(facebook::react::Tag tag, std::string value);
   void focus(facebook::react::Tag tag, bool focused);
+  void submit(facebook::react::Tag tag);
 
   size_t size() const { return nodes_.size(); }
   bool hasText(const std::string &needle) const;

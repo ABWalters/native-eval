@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Usage: experiments/rn-host/bundle.sh <list|diff|busy|app|grid-ITEMS-box|grid-ITEMS-text>
+# Usage: experiments/rn-host/bundle.sh <list|diff|busy|app|input|grid-ITEMS-box|grid-ITEMS-text>
 # Writes $cache/rn-host/bundles/<name>.hbc: the app as React Native's iOS JavaScript, compiled to
 # Hermes bytecode. `app` is apps/react-native; the others are the screens in apps/stress/react.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 cache=${NATIVE_EVAL_CACHE:-$HOME/.cache/native-eval}
-name=${1:?list, diff, busy, app or grid-ITEMS-box|text}
+name=${1:?list, diff, busy, app, input or grid-ITEMS-box|text}
 stage=$cache/rn-host/stage/$name
 out=$cache/rn-host/bundles
 export TMPDIR=$cache/tmp
@@ -23,6 +23,10 @@ elif [[ $name =~ ^grid-([0-9]+)-(box|text)$ ]]; then
   echo "export { Grid as default } from './src/Grid';" >"$stage/apps/react-native/App.tsx"
   printf "export const count: number = %s;\nexport const part: string = '%s';\n" \
     "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" >"$stage/apps/react-native/src/generated.ts"
+elif [ "$name" = input ]; then
+  mkdir -p "$stage/apps/react-native/src"
+  cp "$here/bench/Input.tsx" "$stage/apps/react-native/src/"
+  echo "export { Input as default } from './src/Input';" >"$stage/apps/react-native/App.tsx"
 else
   data=$cache/stress-data
   python3 -I "$root/harness/stress/gen.py" "$data"

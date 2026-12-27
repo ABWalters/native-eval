@@ -7,6 +7,7 @@ Package {
     } }
     deps: [
         Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.doc", allow_ffi: true }
         Dep { name: "ui.app", allow_ffi: true }
     ]
     batches: [Batch { name: "rnblood", include: ["pkg/rnblood/*.blood"] }]

@@ -3,6 +3,8 @@
 /// marks, with a group for each box that clips and for each field between them.
 namespace rnblood
 
+const SELECTION: i32 = 0x525884ff
+
 /// Something to draw, at window coordinates.
 pub enum Item {
     Rect { at: ui.Rect, colour: i32, alpha: f32, radius: f32 }
@@ -51,21 +53,32 @@ priv fn borders(n: Node, x: f32, y: f32, alpha: f32, mut out: Vec<Item>) {
     }
 }
 
-/// The caret of a multi-line field, which is always at the end of the text.
-priv fn caret(s: Scene, i: u64, x: f32, y: f32, alpha: f32, mut out: Vec<Item>) {
-    let lh = s.nodes[i].input_size * 1.21
-    let top = if s.nodes[i].value.len() == 0u64 { 0.0 } else { s.nodes[i].text_h - lh }
-    let across = 0.0
-    let count = s.nodes[i].segs.len()
-    if s.nodes[i].value.len() > 0u64 && count > 0u64 && std.f32.abs(s.nodes[i].segs[count - 1u64].y - top) < 0.5 {
-        across = s.nodes[i].segs[count - 1u64].x + s.nodes[i].segs[count - 1u64].w
+/// The selection of the focused multi-line field, or its caret. They lie under the text.
+priv fn marks(host: u64, s: Scene, i: u64, x: f32, y: f32, alpha: f32, mut out: Vec<Item>) needs { ui.WindowHost } {
+    let from = std.num.min(s.nodes[i].anchor, s.nodes[i].caret)
+    let to = std.num.max(s.nodes[i].anchor, s.nodes[i].caret)
+    let lh = line_height(s.nodes[i])
+    let left = x + s.nodes[i].inset.a - slide_of(s.nodes[i])
+    let top = y + pad_top(s.nodes[i]) - shift_of(s.nodes[i])
+    let first = if from == to { caret_line(s.nodes[i]) } else { line_of(s.nodes[i], from) }
+    let row = top + first.to_f32() * lh
+    if from == to {
+        let at = ui.Rect.new(left + offset_on(host, s.nodes[i], first, from), row, 1.0, lh)
+        out.push(.Rect { at, colour: s.nodes[i].ink, alpha, radius: 0.0 })
+        return
     }
-    let at = ui.Rect.new(x + s.nodes[i].inset.a + across, y + s.nodes[i].inset.b + top, 1.0, lh)
-    out.push(.Rect { at, colour: s.nodes[i].ink, alpha, radius: 0.0 })
+    let last = line_of(s.nodes[i], to)
+    for line in first..last + 1u64 {
+        let a = if line == first { offset_x(host, s.nodes[i], from) } else { 0.0 }
+        // A line the selection runs past is filled to the field's inner edge.
+        let b = if line == last { offset_x(host, s.nodes[i], to) } else { s.nodes[i].w - s.nodes[i].inset.a - s.nodes[i].inset.c }
+        let at = ui.Rect.new(left + a, top + line.to_f32() * lh, std.num.max(0.0, b - a), lh)
+        out.push(.Rect { at, colour: SELECTION, alpha, radius: 0.0 })
+    }
 }
 
 /// `left`, `top`: where the parent's children start, its scroll taken off.
-priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: f32, mut out: Vec<Item>) -> u64 {
+priv fn walk(host: u64, s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: f32, mut out: Vec<Item>) -> u64 needs { ui.WindowHost } {
     let .Some(i) = slot(s, tag) else { return 0u64 }
     if (s.nodes[i].flags & HIDDEN) != 0 { return 1u64 }
     let x = left + s.nodes[i].x
@@ -85,14 +98,23 @@ priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: 
         out.push(.Rect { at, colour: fill, alpha, radius })
     }
     borders(s.nodes[i], x, y, alpha, mut out)
+    // A field drawn here scrolls its own text, so it is clipped to its box.
+    let area = s.nodes[i].has_input && own(s.nodes[i])
+    let up = if area { shift_of(s.nodes[i]) } else { 0.0 }
+    let slid = if area { slide_of(s.nodes[i]) } else { 0.0 }
+    let down = if area { pad_top(s.nodes[i]) } else { s.nodes[i].inset.b }
+    if area {
+        out.push(.Clip { at: meet(view, at), radius, tag })
+        if s.focus == tag { marks(host, s, i, x, y, alpha, mut out) }
+    }
     for k in 0..s.nodes[i].segs.len() {
         let sx = s.nodes[i].segs[k].x
         let sy = s.nodes[i].segs[k].y
-        let line = ui.Rect.new(x + s.nodes[i].inset.a + sx, y + s.nodes[i].inset.b + sy, s.nodes[i].segs[k].w + 4.0, s.nodes[i].segs[k].h)
+        let line = ui.Rect.new(x + s.nodes[i].inset.a + sx - slid, y + down + sy - up, s.nodes[i].segs[k].w + 4.0, s.nodes[i].segs[k].h)
         out.push(.Text { at: line, colour: s.nodes[i].segs[k].colour, alpha, size: s.nodes[i].segs[k].size, face: s.nodes[i].segs[k].face, text: s.nodes[i].segs[k].text.clone() })
     }
+    if area { out.push(.End) }
     if s.nodes[i].has_input {
-        if s.nodes[i].multiline && s.focus == tag { caret(s, i, x, y, alpha, mut out) }
         out.push(.Field { at, node: i })
     }
     let clips = (s.nodes[i].kind == KIND_SCROLL || (s.nodes[i].flags & CLIP) != 0) && s.nodes[i].children.len() > 0u64
@@ -102,14 +124,14 @@ priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: 
     let cy = y - s.nodes[i].sy
     let visited = 1u64
     for k in 0..s.nodes[i].children.len() {
-        visited += walk(s, s.nodes[i].children[k], cx, cy, inner, alpha, mut out)
+        visited += walk(host, s, s.nodes[i].children[k], cx, cy, inner, alpha, mut out)
     }
     if clips { out.push(.End) }
     visited
 }
 
-pub fn flatten(s: Scene, width: f32, height: f32, mut out: Vec<Item>) -> u64 {
-    walk(s, s.root, 0.0, 0.0, ui.Rect.new(0.0, 0.0, width, height), 1.0, mut out)
+pub fn flatten(host: u64, s: Scene, width: f32, height: f32, mut out: Vec<Item>) -> u64 needs { ui.WindowHost } {
+    walk(host, s, s.root, 0.0, 0.0, ui.Rect.new(0.0, 0.0, width, height), 1.0, mut out)
 }
 
 priv fn fixed(pt: f32) -> ui.Sizing { ui.Sizing.Fixed { pt } }
@@ -147,7 +169,7 @@ priv fn paint(items: Vec<Item>, i: u64, origin: ui.Rect, mut v: ui.View<Msg>) {
 
 /// Builds the items from `from` up to the matching `End` into the open stack at `origin`, and
 /// returns the index after it.
-priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.View<Msg>) -> u64 {
+priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.View<Msg>) -> u64 needs { Shim } {
     let i = from
     let layers = 0u64
     while i < items.len() {
@@ -182,19 +204,28 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
             }
             .Field { at, node } => {
                 let tag = s.nodes[node].tag
-                if s.nodes[node].multiline {
+                if own(s.nodes[node]) {
                     let wrap = v.open_col_at("area", tag.to_u64(), place(at, origin))
-                    let area = v.open_col("area", ui.Box { w: fixed(at.w), h: fixed(at.h) })
                     v.spacer("hit", fixed(at.w), fixed(at.h))
-                    v.end(move area)
+                    // Blood gives `Cmds.focus` to clickable nodes only.
+                    if s.nodes[node].editable { v.on_click(Msg.Dropped) }
+                    let editable = s.nodes[node].editable
+                    let submits = s.nodes[node].submits
                     v.on_input { move e =>
+                        if !editable && !(e.kind is .Focus) && !(e.kind is .Blur) { return .Pass }
                         match e.kind {
-                            .Down { .. } => .Send(Msg.Focus { tag })
+                            .Down { clicks, .. } => .Send(Msg.Point { tag, x: e.x, y: e.y, clicks: std.num.max(1u32, clicks), extend: e.mods.shift })
+                            .Move => .Send(Msg.Point { tag, x: e.x, y: e.y, clicks: 0u32, extend: true })
+                            .Up { .. } => .Send(Msg.Dropped)
+                            .Cancel => .Send(Msg.Dropped)
                             .Text { text } => if text.len() > 0u64 && text.byte(0u64) >= 32u8 { .Send(Msg.Insert { tag, text: text.clone() }) } else { .Pass }
-                            .Key { key, .. } => if key is .Enter { .Send(Msg.Insert { tag, text: "\n" }) } else if key is .Space { .Send(Msg.Insert { tag, text: " " }) } else if key is .Backspace { .Send(Msg.Erase { tag }) } else { .Pass }
+                            .Key { key, .. } => if key is .Enter && submits { .Send(Msg.Submit { tag }) } else if edits(key, e.mods) { .Send(Msg.Key { tag, key, mods: e.mods }) } else { .Pass }
+                            .Focus => .Send(Msg.Focused { tag, on: true })
+                            .Blur => .Send(Msg.Focused { tag, on: false })
                             _ => .Pass
                         }
                     }
+                    if (s.want == tag || s.want == -tag) { let _ = Shim.found(v.last_id().bits) }
                     v.end(move wrap)
                     continue
                 }
@@ -203,6 +234,17 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
                 let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(colour(s.nodes[node].ink, 1.0)), pad: ui.Insets { left: pad.a, top: pad.b, right: pad.c, bottom: pad.d } })
                 let spec = ui.FieldSpec { w: fixed(at.w), h: fixed(at.h), font: .Some(ui.Font.sized(s.nodes[node].input_size, s.nodes[node].input_face)), style }
                 v.field("field", s.nodes[node].placeholder, s.nodes[node].value, spec) { move text => .Typed { tag, text: move text } }
+                // Blood's field keeps every event but Enter; this otherwise watches its focus.
+                let submits = s.nodes[node].submits
+                v.on_input { move e =>
+                    match e.kind {
+                        .Key { key, .. } => if key is .Enter && submits { .Send(Msg.Submit { tag }) } else { .Pass }
+                        .Focus => .Send(Msg.Focused { tag, on: true })
+                        .Blur => .Send(Msg.Focused { tag, on: false })
+                        _ => .Pass
+                    }
+                }
+                if (s.want == tag || s.want == -tag) { let _ = Shim.found(v.last_id().bits) }
                 v.end(move wrap)
             }
             .Rect { .. } => ()
@@ -213,10 +255,16 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
     i
 }
 
+/// The keys a multi-line field acts on. Others, such as Tab, stay Blood's.
+priv fn edits(key: ui.KeyIn, mods: ui.Mods) -> bool {
+    key is .Enter || key is .Up || key is .Down || (key is .Space && !mods.cmd && !mods.ctrl)
+        || !(ui.edit_key(key, mods) is .Pass)
+}
+
 /// Returns the nodes gone over and the marks painted, for the benchmark.
-pub fn draw(s: Scene, width: f32, height: f32, mut v: ui.View<Msg>) -> (u64, u64) {
+pub fn draw(host: u64, s: Scene, width: f32, height: f32, mut v: ui.View<Msg>) -> (u64, u64) needs { Shim, ui.WindowHost } {
     let items: Vec<Item> = []
-    let visited = flatten(s, width, height, mut items)
+    let visited = flatten(host, s, width, height, mut items)
     let paints = 0u64
     for i in 0u64..items.len() { if paintable(items, i) { paints += 1u64 } }
     let window = ui.Rect.new(0.0, 0.0, width, height)
