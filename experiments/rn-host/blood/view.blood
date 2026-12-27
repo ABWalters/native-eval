@@ -7,7 +7,7 @@ namespace rnblood
 pub enum Item {
     Rect { at: ui.Rect, colour: i32, alpha: f32, radius: f32 }
     Ring { at: ui.Rect, colour: i32, alpha: f32, radius: f32, width: f32 }
-    Text { at: ui.Rect, alpha: f32, node: u64, seg: u64 }
+    Text { at: ui.Rect, colour: i32, alpha: f32, size: f32, face: u8, text: str }
     Shadow { at: ui.Rect, colour: i32, alpha: f32, radius: f32, dy: f32, blur: f32, shade: i32, tag: i32 }
     Field { at: ui.Rect, node: u64 }
     Clip { at: ui.Rect, radius: f32, tag: i32 }
@@ -89,7 +89,8 @@ priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: 
         let sx = s.nodes[i].segs[k].x
         let sy = s.nodes[i].segs[k].y
         let line = ui.Rect.new(x + s.nodes[i].inset.a + sx, y + s.nodes[i].inset.b + sy, s.nodes[i].segs[k].w + 4.0, s.nodes[i].segs[k].h)
-        out.push(.Text { at: line, alpha, node: i, seg: k })
+        let run = s.nodes[i].segs[k].run
+        out.push(.Text { at: line, colour: s.nodes[i].runs[run].colour, alpha, size: s.nodes[i].runs[run].size, face: s.nodes[i].runs[run].face, text: s.nodes[i].segs[k].text.clone() })
     }
     if s.nodes[i].has_input {
         if s.nodes[i].multiline && s.focus == tag { caret(s, i, x, y, alpha, mut out) }
@@ -130,7 +131,7 @@ priv fn paintable(items: Vec<Item>, i: u64) -> bool {
     }
 }
 
-priv fn paint(s: Scene, items: Vec<Item>, i: u64, origin: ui.Rect, mut v: ui.View<Msg>) {
+priv fn paint(items: Vec<Item>, i: u64, origin: ui.Rect, mut v: ui.View<Msg>) {
     match items[i] {
         .Rect { at, colour: c, alpha, radius } => {
             let _ = v.paint_rect(ui.PaintRect { at: here(at, origin), fill: colour(c, alpha), radius })
@@ -138,10 +139,8 @@ priv fn paint(s: Scene, items: Vec<Item>, i: u64, origin: ui.Rect, mut v: ui.Vie
         .Ring { at, colour: c, alpha, radius, width } => {
             let _ = v.paint_rect(ui.PaintRect { at: here(at, origin), fill: ui.Color.clear(), radius, border_w: width, border_color: colour(c, alpha) })
         }
-        .Text { at, alpha, node, seg } => {
-            let run = s.nodes[node].segs[seg].run
-            let font = ui.Font.sized(s.nodes[node].runs[run].size, s.nodes[node].runs[run].face)
-            let _ = v.paint_text(s.nodes[node].segs[seg].text, ui.PaintText { at: here(at, origin), color: colour(s.nodes[node].runs[run].colour, alpha), font })
+        .Text { at, colour: c, alpha, size, face, text } => {
+            let _ = v.paint_text(text, ui.PaintText { at: here(at, origin), color: colour(c, alpha), font: ui.Font.sized(size, face) })
         }
         _ => ()
     }
@@ -157,7 +156,7 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
             let layer = v.open_col_ix(layers, ui.Box { h: ui.Sizing.Fill })
             layers += 1u64
             while i < items.len() && paintable(items, i) {
-                paint(s, items, i, origin, mut v)
+                paint(items, i, origin, mut v)
                 i += 1u64
             }
             v.end(move layer)

@@ -16,14 +16,14 @@ A grid of small labelled boxes at 1600x1000, all of them on screen. One item's t
 | Paint records declared | 202 | 2,002 | 20,002 |
 | Paragraphs laid out / HarfBuzz shape calls | 0 / 0 | 0 / 0 | 0 / 0 |
 | GPU upload | 17 KB | 173 KB | 1.7 MB |
-| Declaring the views, ms | 0.07 | 0.52 | 1.7 |
-| Library CPU, batch to present, ms | 1.0 | 2.3 | 4.6 |
-| Process CPU, ms | 3.8 | 7.8 | 34 |
-| Batch to present call, ms | 1.0 | 2.3 | 4.6 |
+| Declaring the views, ms | 0.07 | 0.51 | 1.4 |
+| Library CPU, batch to present, ms | 1.0 | 2.3 | 4.3 |
+| Process CPU, ms | 3.8 | 7.9 | 34 |
+| Batch to present call, ms | 1.0 | 2.3 | 4.4 |
 
 A background colour change gives the same picture.
 
-- At 10,000 items the React Native host takes about 20 ms of CPU per change, most of the process
+- At 10,000 items the React Native host takes about 22 ms of CPU per change, most of the process
   total. That is outside the drawing library and was not investigated.
 - The CPU clock moves between runs (`powersave` governor): single figures range by up to 2x.
   The counts and byte sizes are exact and do not move.
@@ -45,7 +45,7 @@ still holds, encodes and uploads every mark.
 
 `rn-blood` does not use it. React Native flattens layout-only views, so the grid is one node with
 thousands of children. Memoizing runs of 64 siblings cuts the walk and the declared marks to 65 at
-every size and draws the same pixels. Declaring then takes 0.65 ms instead of 1.3 to 1.7 ms at
+every size and draws the same pixels. Declaring then takes 0.65 ms instead of about 1.4 ms at
 10,000 items, but the library's CPU time does not measurably change.
 
 ## What `rn-blood` does
