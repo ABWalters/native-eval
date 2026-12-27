@@ -2,7 +2,7 @@
 /// done here: words are measured with the host's shaper, filled into lines, and painted run by run.
 namespace rnblood
 
-priv fn width_of(host: u64, text: str, size: f32, face: u8) -> f32 needs { ui.WindowHost } {
+fn width_of(host: u64, text: str, size: f32, face: u8) -> f32 needs { ui.WindowHost } {
     if text.len() == 0u64 { return 0.0 }
     let none: [u8] = []
     ui.WindowHost.measure_text(host, ui.engine.shell_bytes(text), size, face.to_u64(), none)
@@ -54,8 +54,10 @@ priv fn line(n: Node, pieces: Vec<Piece>, y: f32, lh: f32, room: f32, mut segs: 
 
 /// Lays `n`'s runs out in `room` points across (none when negative) into `segs`, and returns the
 /// size they take. A line breaks after spaces and at newlines only, so a word may span runs.
-pub fn layout(host: u64, n: Node, room: f32, mut segs: Vec<Seg>) -> (f32, f32) needs { ui.WindowHost } {
+pub fn layout(host: u64, n: Node, room: f32, mut segs: Vec<Seg>, mut starts: Vec<u64>) -> (f32, f32) needs { ui.WindowHost } {
     segs.truncate(0u64)
+    starts.truncate(0u64)
+    starts.push(0u64)
     if n.runs.len() == 0u64 { return (0.0, 0.0) }
     let size = n.runs[0u64].size
     let lh = if n.runs[0u64].lh > 0.0 { n.runs[0u64].lh } else { size * 1.21 }
@@ -115,6 +117,8 @@ pub fn layout(host: u64, n: Node, room: f32, mut segs: Vec<Seg>) -> (f32, f32) n
                 return (widest, lines.to_f32() * lh)
             }
             lines += 1
+            // A wrapped line starts at the word carried over, a new one after its newline.
+            starts.push(if !after && word.len() > 0u64 { word[0u64].start } else { at })
             on_line.truncate(0u64)
             x = 0.0
         }
@@ -140,9 +144,10 @@ pub fn settle_text(host: u64, mut s: Scene) -> u64 needs { ui.WindowHost } {
             s.nodes[i].stale = false
             let room = std.num.max(0.0, s.nodes[i].w - s.nodes[i].inset.a - s.nodes[i].inset.c)
             let segs: Vec<Seg> = []
-            let (_, height) = layout(host, s.nodes[i], room, mut segs)
-            s.nodes[i].text_h = height
+            let starts: Vec<u64> = []
+            let _ = layout(host, s.nodes[i], room, mut segs, mut starts)
             s.nodes[i].segs = move segs
+            s.nodes[i].starts = move starts
             done += 1u64
         }
     }
@@ -159,7 +164,8 @@ pub fn measure(host: u64, words: [i32], blob: [u8], max_width: i64) -> u64 {
         read_block(mut n, words, 0u64, blob)
         let room = if max_width < 0i64 { -1.0 } else { max_width.to_f32() / 64.0 }
         let segs: Vec<Seg> = []
-        let (w, h) = layout(host, n, room, mut segs)
+        let starts: Vec<u64> = []
+        let (w, h) = layout(host, n, room, mut segs, mut starts)
         let across = std.f32.ceil(w * 64.0).to_u64()
         let down = std.f32.ceil(h * 64.0).to_u64()
         (across << 32u64) | down
