@@ -1,7 +1,6 @@
-/* LD_PRELOAD probe for bench/redraw.py. It counts what goes to the GPU and to HarfBuzz from outside
- * the libraries, takes the drawing library's own counts (rn_probe_add), and writes one JSON line
- * per
- * present to RNHOST_PROBE. Build: see redraw.py. */
+/* LD_PRELOAD probe for bench/redraw.py. It counts what goes to the GPU and to HarfBuzz from
+ * outside the libraries, takes the drawing library's own counts (rn_probe_add), and writes one JSON
+ * line per present to RNHOST_PROBE. Build: see redraw.py. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdatomic.h>
