@@ -97,6 +97,24 @@ def run(desktop, library, shots):
             failed.append("submit-single")
         tap(TURNED)
         keys("keep")
+        # Locked, the library draws the field; unlocked, Blood does, and nothing may stay behind.
+        tap(LOCK)
+        tap(LOCK)
+        tap(TURNED)
+        chord(["ctrl"], "a")
+        keys("-k", "Delete")
+        tap(LINE)
+        check("unlocked-emptied", "turned", "")
+        data = (shots / f"{library}-unlocked-emptied.ppm").read_bytes()
+        header, pixels = data.split(b"\n", 1)
+        width = int(header.split()[1])
+        colours = {pixels[3 * (y * width + x):3 * (y * width + x) + 3]
+                   for y in range(564, 616) for x in range(24, 366)}
+        print(f"{'ok  ' if len(colours) == 1 else 'FAIL'} {library} unlocked-blank: {len(colours)}")
+        if len(colours) != 1:
+            failed.append("unlocked-blank")
+        tap(TURNED)
+        keys("keep")
         tap(TALL)
         tap(TURNED)
         chord(["ctrl"], "End")
@@ -180,6 +198,35 @@ def run(desktop, library, shots):
             screen.tap(60, 137, settle=settle)
         keys("T")
         check("mouse-triple-click-line", "note", "W beta\nT")
+        # Control+Home and Control+End go to the ends of the text from a line inside it.
+        tap(CLEAR)
+        tap(NOTE)
+        keys("abc", "-k", "Return", "def", "-k", "Return", "ghi", "-k", "Up")
+        chord(["ctrl"], "Home")
+        keys("^", "-k", "Down")
+        chord(["ctrl"], "End")
+        keys("$")
+        check("control-home-end", "note", "^abc\ndef\nghi$")
+        tap(NOTE)
+        chord(["ctrl"], "End")
+        keys("-k", "Up")
+        chord(["ctrl", "shift"], "Home")
+        keys("S")
+        got = seen()["note"]
+        ok = got.startswith("S") and got.endswith("ghi$") and "abc" not in got
+        print(f"{'ok  ' if ok else 'FAIL'} {library} control-shift-home: {got!r}")
+        if not ok:
+            failed.append("control-shift-home")
+        tap(NOTE)
+        chord(["ctrl"], "Home")
+        keys("-k", "Down")
+        chord(["ctrl", "shift"], "End")
+        keys("E")
+        got = seen()["note"]
+        ok = got.startswith("S") and got.endswith("E") and "ghi" not in got
+        print(f"{'ok  ' if ok else 'FAIL'} {library} control-shift-end: {got!r}")
+        if not ok:
+            failed.append("control-shift-end")
         # The same text again in place of the selection: the caret goes after it.
         tap(CLEAR)
         tap(NOTE)

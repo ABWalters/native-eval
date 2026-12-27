@@ -74,7 +74,7 @@ export function Input() {
         style={[field, { top: 560, height: 60 }]}
       />
       {button('tall', 640, () => setTall(true))}
-      {button('lock', 680, () => setLocked(true))}
+      {button('lock', 680, () => setLocked((was) => !was))}
       {button('report', 380, () => void Clipboard.setStringAsync(
         JSON.stringify(
         { line, note, secret, capped, turned, changes: changes.current, events: events.current })))}

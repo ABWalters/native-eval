@@ -179,7 +179,14 @@ priv fn read_input(mut n: Node, w: [i32], blob: [u8]) {
     n.input_size = points(w[7u64])
     n.input_face = face(w[8u64], w[9u64] == 1)
     n.input_pad = four(w, 11u64)
-    if own(n) { field_text(mut n) }
+    if own(n) {
+        field_text(mut n)
+    } else if owned {
+        // Blood's field paints the text now, so none of this library's may stay under it.
+        n.runs.truncate(0u64)
+        n.segs.truncate(0u64)
+        n.starts.truncate(0u64)
+    }
 }
 
 /// Whether this library draws and edits the field itself: Blood's `field` is single-line, shows
