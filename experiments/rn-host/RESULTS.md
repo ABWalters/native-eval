@@ -5,6 +5,9 @@ long lists sooner and jumps to the end sooner. React Native with Blood uses less
 process memory, but about 200 MiB of GPU memory against 19 MiB. Scrolling, taps, keys and missed
 input do not separate them.
 
+The `rn-blood` and `blood` figures were measured with Blood 0.0.19. `harness/setup-blood.sh`
+installs 0.0.22; [REDRAW.md](REDRAW.md) has its redraw cost per change.
+
 ## Gates
 
 | Step | Gate | Result |
@@ -88,8 +91,8 @@ hand (the diff ran at 32 frames/s without it); one border colour per box; it cal
 compositor goes away, which crashed the host until it was handled.
 
 **Blood pain:** no absolute positioning; no wrapping or coloured spans for painted text; the library
-needs a second forwarding `.so` to export C names; `watch_fd` is a stub on Linux, which doubled input
-latency until found; no route from the keyboard to its multi-line editor; space arrives as a key and
+needs a second forwarding `.so` to export C names; `watch_fd` is a stub on Linux in 0.0.19, which
+doubled input latency until found; no route from the keyboard to its multi-line editor; space arrives as a key and
 not as text.
 
 ## Not verified
