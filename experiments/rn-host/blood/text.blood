@@ -43,7 +43,7 @@ priv fn line(n: Node, pieces: Vec<Piece>, y: f32, lh: f32, room: f32, mut segs: 
             w += pieces[i].w
             i += 1u64
         }
-        segs.push(Seg { x, y, w, h: lh, run, text: n.runs[run].text[start..end].clone() })
+        segs.push(Seg { x, y, w, h: lh, colour: n.runs[run].colour, size: n.runs[run].size, face: n.runs[run].face, text: n.runs[run].text[start..end].clone() })
         x += w
     }
     if n.align != 0 && room > 0.0 {
@@ -138,7 +138,6 @@ pub fn settle_text(host: u64, mut s: Scene) -> u64 needs { ui.WindowHost } {
         if slot(s, s.stale[k]) is .Some(i) {
             if !s.nodes[i].stale { continue }
             s.nodes[i].stale = false
-            if s.nodes[i].runs.len() == 0u64 { continue }
             let room = std.num.max(0.0, s.nodes[i].w - s.nodes[i].inset.a - s.nodes[i].inset.c)
             let segs: Vec<Seg> = []
             let (_, height) = layout(host, s.nodes[i], room, mut segs)
@@ -157,7 +156,7 @@ pub fn settle_text(host: u64, mut s: Scene) -> u64 needs { ui.WindowHost } {
 pub fn measure(host: u64, words: [i32], blob: [u8], max_width: i64) -> u64 {
     provide { ui.WindowHost } {
         let n = Node {}
-        let _ = read_block(mut n, words, 0u64, blob)
+        read_block(mut n, words, 0u64, blob)
         let room = if max_width < 0i64 { -1.0 } else { max_width.to_f32() / 64.0 }
         let segs: Vec<Seg> = []
         let (w, h) = layout(host, n, room, mut segs)

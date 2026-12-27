@@ -17,7 +17,7 @@ pub struct Box4 { a: f32 = 0.0, b: f32 = 0.0, c: f32 = 0.0, d: f32 = 0.0 }
 pub struct Run { colour: i32, size: f32, lh: f32, face: u8, text: str }
 
 /// A piece of one line in one colour and font, relative to its node.
-pub struct Seg { x: f32, y: f32, w: f32, h: f32, run: u64, text: str }
+pub struct Seg { x: f32, y: f32, w: f32, h: f32, colour: i32, size: f32, face: u8, text: str }
 
 pub struct Node {
     tag: i32 = 0
@@ -91,35 +91,23 @@ priv fn face(weight: i32, mono: bool) -> u8 {
     if weight <= 450 { FACE_APP } else if weight <= 550 { FACE_APP + 1u8 } else if weight <= 650 { FACE_APP + 2u8 } else { FACE_APP + 3u8 }
 }
 
-/// The text block of a TEXT op or of `measure`, starting at `at`, put into `n`. Returns whether
-/// anything that layout reads changed, which is all of it but the colours.
-pub fn read_block(mut n: Node, w: [i32], at: u64, blob: [u8]) -> bool {
-    let align = w[at]
-    let max_lines = w[at + 1u64]
-    let ellipsize = w[at + 2u64] != 0
-    let inset = four(w, at + 3u64)
-    let changed = n.align != align || n.max_lines != max_lines || n.ellipsize != ellipsize
-        || n.inset.a != inset.a || n.inset.b != inset.b || n.inset.c != inset.c || n.inset.d != inset.d
-    n.align = align
-    n.max_lines = max_lines
-    n.ellipsize = ellipsize
-    n.inset = inset
+/// The text block of a TEXT op or of `measure`, starting at `at`, put into `n`.
+pub fn read_block(mut n: Node, w: [i32], at: u64, blob: [u8]) {
+    n.align = w[at]
+    n.max_lines = w[at + 1u64]
+    n.ellipsize = w[at + 2u64] != 0
+    n.inset = four(w, at + 3u64)
+    n.runs.truncate(0u64)
     let count = std.num.max(0i32, w[at + 7u64]).to_u64()
-    let runs: Vec<Run> = []
     for k in 0..count {
         let r = at + 8u64 + k * 10u64
         if r + 10u64 > w.len { break }
-        let size = points(w[r + 2u64])
-        let lh = points(w[r + 3u64])
-        let font = face(w[r + 5u64], w[r + 6u64] == 1)
-        let text = string(blob, w[r + 8u64], w[r + 9u64])
-        if k >= n.runs.len() || n.runs[k].size != size || n.runs[k].lh != lh
-            || n.runs[k].face != font || n.runs[k].text != text { changed = true }
-        runs.push(Run { colour: w[r], size, lh, face: font, text: move text })
+        n.runs.push(Run {
+            colour: w[r], size: points(w[r + 2u64]), lh: points(w[r + 3u64]),
+            face: face(w[r + 5u64], w[r + 6u64] == 1),
+            text: string(blob, w[r + 8u64], w[r + 9u64]),
+        })
     }
-    if runs.len() != n.runs.len() { changed = true }
-    n.runs = move runs
-    changed
 }
 
 priv fn read_node(mut n: Node, w: [i32]) {
@@ -228,8 +216,9 @@ pub fn apply(mut s: Scene, words: [i32], blob: [u8]) {
                 read_node(mut s.nodes[i], w)
                 if s.nodes[i].stale { s.stale.push(w[0u64]) }
             } else if op == 6 {
-                if read_block(mut s.nodes[i], w, 1u64, blob) { s.nodes[i].stale = true }
-                if s.nodes[i].stale { s.stale.push(w[0u64]) }
+                read_block(mut s.nodes[i], w, 1u64, blob)
+                s.nodes[i].stale = true
+                s.stale.push(w[0u64])
             } else if op == 7 {
                 read_input(mut s.nodes[i], w, blob)
                 if s.nodes[i].stale { s.stale.push(w[0u64]) }

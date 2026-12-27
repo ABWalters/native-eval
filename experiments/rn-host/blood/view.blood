@@ -89,8 +89,7 @@ priv fn walk(s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, inherited: 
         let sx = s.nodes[i].segs[k].x
         let sy = s.nodes[i].segs[k].y
         let line = ui.Rect.new(x + s.nodes[i].inset.a + sx, y + s.nodes[i].inset.b + sy, s.nodes[i].segs[k].w + 4.0, s.nodes[i].segs[k].h)
-        let run = s.nodes[i].segs[k].run
-        out.push(.Text { at: line, colour: s.nodes[i].runs[run].colour, alpha, size: s.nodes[i].runs[run].size, face: s.nodes[i].runs[run].face, text: s.nodes[i].segs[k].text.clone() })
+        out.push(.Text { at: line, colour: s.nodes[i].segs[k].colour, alpha, size: s.nodes[i].segs[k].size, face: s.nodes[i].segs[k].face, text: s.nodes[i].segs[k].text.clone() })
     }
     if s.nodes[i].has_input {
         if s.nodes[i].multiline && s.focus == tag { caret(s, i, x, y, alpha, mut out) }

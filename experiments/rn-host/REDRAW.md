@@ -1,8 +1,9 @@
 # What one colour change costs `rn-blood` (Blood 0.0.22, Linux)
 
 **Released Blood cannot redraw only what changed.** Changing one item's colour redraws the whole
-window, so the cost grows with the number of items on screen. `rn-blood` reshapes no text for such
-a change, but everything from Blood's declaration to the GPU upload is done again.
+window, so the cost grows with the number of items on screen. A text colour change lays one
+paragraph out again, with no HarfBuzz shape call, and everything from Blood's declaration to the
+GPU upload is done again.
 
 ## Numbers
 
@@ -14,17 +15,21 @@ A grid of small labelled boxes at 1600x1000, all of them on screen. One item's t
 | Mutations from React | 2 | 2 | 2 |
 | Nodes walked | 202 | 2,002 | 20,002 |
 | Paint records declared | 202 | 2,002 | 20,002 |
-| Paragraphs laid out / HarfBuzz shape calls | 0 / 0 | 0 / 0 | 0 / 0 |
+| Paragraphs laid out / HarfBuzz shape calls | 1 / 0 | 1 / 0 | 1 / 0 |
 | GPU upload | 17 KB | 173 KB | 1.7 MB |
-| Declaring the views, ms | 0.07 | 0.51 | 1.4 |
+| Declaring the views, ms | 0.07 | 0.51 | 1.3 |
+| React Native host CPU (`host_ms`), ms | 0.33 | 2.7 | 22.5 |
 | Library CPU, batch to present, ms | 1.0 | 2.3 | 4.3 |
-| Process CPU, ms | 3.8 | 7.9 | 34 |
-| Batch to present call, ms | 1.0 | 2.3 | 4.4 |
+| Process CPU, ms | 3.8 | 7.8 | 33 |
+| Batch to present call, ms | 1.0 | 2.3 | 4.3 |
 
-A background colour change gives the same picture.
+A background colour change lays out no paragraph and otherwise gives the same picture.
 
-- At 10,000 items the React Native host takes about 22 ms of CPU per change, most of the process
-  total. That is outside the drawing library and was not investigated.
+- The host's CPU is spent before the drawing library gets the batch. At 10,000 items, timers around
+  its steps in `host/runtime.cpp` put 21.7 ms in `pullTransaction`, 0.4 ms in applying the mutations
+  and under 0.01 ms in reporting the mount. `pullTransaction` runs React Native's differ on the
+  drawing thread. A likely reason for its size, not profiled: view flattening makes some 20,000
+  views siblings.
 - The CPU clock moves between runs (`powersave` governor): single figures range by up to 2x.
   The counts and byte sizes are exact and do not move.
 - The latency ends at the `wgpuSurfacePresent` call, not at the pixels on a display.
@@ -43,18 +48,15 @@ The reuse Blood does offer is `View.begin_memo` (`slab/memo.blood:734`). A hit c
 declaration (`replay_memo`, `:633`) and can reuse its layout (`slab/memo_layout.blood`). The frame
 still holds, encodes and uploads every mark.
 
-`rn-blood` does not use it. React Native flattens layout-only views, so the grid is one node with
-thousands of children. Memoizing runs of 64 siblings cuts the walk and the declared marks to 65 at
-every size and draws the same pixels. Declaring then takes 0.65 ms instead of about 1.4 ms at
-10,000 items, but the library's CPU time does not measurably change.
+`rn-blood` does not use it. A trial that memoized runs of siblings did not measurably change the
+library's CPU time; its code is not in this repo, so no figures are given.
 
 ## What `rn-blood` does
 
-- A text change that only alters colours keeps the paragraph's line layout.
+- A change to a text's runs, colour included, lays that paragraph out again.
 - The host wakes it with `post_event`. Blood 0.0.22 does implement `watch_fd` on Linux
-  (`linux/shell_linux.c:940`), but waiting with `sh.fd` makes taps and keys on the busy screen
-  slower: 41 and 40 ms against 25 and 28 ms (medians of 5 runs, no overlap between the two). The
-  cause was not traced.
+  (`linux/shell_linux.c:940`), but a trial that waited with `sh.fd` had slower taps and keys on the
+  busy screen. That code is not in this repo, and the cause was not traced.
 
 ## The stress screens on 0.0.22
 
@@ -63,12 +65,12 @@ session, list / diff / busy:
 
 | | Blood 0.0.19 | Blood 0.0.22 |
 | --- | --: | --: |
-| First rows, ms | 409 / 459 / 424 | 430 / 452 / 422 |
+| First rows, ms | 414 / 425 / 404 | 412 / 420 / 406 |
 | Scroll frames/s, list / diff | 62 / 62 | 62 / 62 |
-| Jump to end, list / diff, ms | 54 / 69 | 53 / 69 |
+| Jump to end, list / diff, ms | 54 / 72 | 53 / 69 |
 | Tap / key, ms | 28 / 29 | 28 / 27 |
-| Process CPU per frame, ms | 5.6 / 10 / 4.3 | 5.3 / 9.7 / 3.9 |
-| Memory after the run, MiB | 166 / 210 / 147 | 166 / 211 / 147 |
+| Process CPU per frame, ms | 5.6 / 10 / 4.3 | 5.2 / 9.7 / 3.9 |
+| Memory after the run, MiB | 172 / 217 / 153 | 172 / 217 / 153 |
 | GPU memory, MiB | 201 | 201 |
 
 First rows and memory differ from [RESULTS.md](RESULTS.md) with either version, so compare only
@@ -90,5 +92,6 @@ versions' numbers and screenshots.
 
 - A real display or desktop session, HiDPI, another GPU or driver.
 - Where Blood's time goes after the declaration: layout, encode and upload were not separated
-  (no profiler on the machine).
+  (no `perf` on the machine).
+- What inside `pullTransaction` takes the time.
 - GPU time.
