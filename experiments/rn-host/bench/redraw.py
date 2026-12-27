@@ -79,7 +79,8 @@ def run_once(probe, library, items, kind, shot):
                     raise RuntimeError("no frame was traced")
                 if app.poll() is not None:
                     log.seek(0)
-                    raise RuntimeError(f"the app exited with {app.returncode}: {log.read()[-2000:]}")
+                    tail = log.read()[-2000:]
+                    raise RuntimeError(f"the app exited with {app.returncode}: {tail}")
             if shot:
                 subprocess.run(["grim", "-t", "ppm", str(shot)], env=env, check=True)
             return [json.loads(line) for line in trace.read_text().splitlines()]
@@ -103,6 +104,7 @@ def per_change(frames):
             "ops": f["ops"], "visited": f["visited"], "paragraphs_laid_out": f["layouts"],
             "text_measures": f["measures"], "hb_shapes": f["shapes"], "marks_painted": f["paints"],
             "apply_ms": f["apply_ns"] / 1e6, "draw_callback_ms": f["draw_ns"] / 1e6,
+            "host_ms": f["host_ns"] / 1e6,
             "library_ms": (f["thread_ns"] - f["applied_thread_ns"]) / 1e6,
             "draw_thread_ms": (f["thread_ns"] - before["thread_ns"]) / 1e6,
             "process_ms": (f["process_ns"] - before["process_ns"]) / 1e6,

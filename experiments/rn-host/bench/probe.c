@@ -1,5 +1,6 @@
 /* LD_PRELOAD probe for bench/redraw.py. It counts what goes to the GPU and to HarfBuzz from outside
- * the libraries, takes the drawing library's own counts (rn_probe_add), and writes one JSON line per
+ * the libraries, takes the drawing library's own counts (rn_probe_add), and writes one JSON line
+ * per
  * present to RNHOST_PROBE. Build: see redraw.py. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -12,10 +13,10 @@
 
 /* In the order of rn_probe_add's counters (blood/shim.c). */
 enum { APPLIED_AT, OPS, VISITED, PAINTS, LAYOUTS, MEASURES, DRAW_NS, APPLY_NS,
-       COPY_BYTES, WRITE_BYTES, TEXTURE_BYTES, SHAPES, APPLIED_THREAD_NS, COUNTERS };
+       COPY_BYTES, WRITE_BYTES, TEXTURE_BYTES, SHAPES, APPLIED_THREAD_NS, HOST_NS, COUNTERS };
 static const char *names[COUNTERS] = {"applied_at", "ops", "visited", "paints", "layouts",
     "measures", "draw_ns", "apply_ns", "copy_bytes", "write_bytes", "texture_bytes", "shapes",
-    "applied_thread_ns"};
+    "applied_thread_ns", "host_ns"};
 static _Atomic int64_t counts[COUNTERS];
 
 static int64_t now(clockid_t clock) {
