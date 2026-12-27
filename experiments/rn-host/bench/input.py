@@ -24,6 +24,7 @@ from wayland import Client  # noqa: E402
 LINE, NOTE = (200, 58), (200, 120)
 FOCUS, BLUR, CLEAR, REPORT = (40, 275), (40, 315), (40, 355), (45, 395)
 FOCUS_LINE = (40, 435)
+SECRET, CAPPED, TURNED, TALL, LOCK = (200, 478), (200, 528), (200, 590), (40, 655), (40, 695)
 
 
 def run(desktop, library, shots):
@@ -64,6 +65,48 @@ def run(desktop, library, shots):
 
     try:
         screen.sleep(3)
+        keys("pass word")
+        check("secret-autofocused", "secret", "pass word")
+        tap(SECRET)
+        chord(["ctrl"], "a")
+        subprocess.run(["wl-copy", "kept"], env=desktop.env, check=True, timeout=5,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        chord(["ctrl"], "c")
+        chord(["ctrl"], "End")
+        chord(["ctrl"], "v")
+        keys("!")
+        check("secret-not-copied", "secret", "pass wordkept!")
+        tap(SECRET)
+        keys("-k", "Return")
+        got = seen()["events"]
+        print(f"{'ok  ' if got[-2:] == ['submit secret', 'blur secret'] else 'FAIL'} "
+              f"{library} secret-submits-and-blurs: {got[-2:]}")
+        if got[-2:] != ["submit secret", "blur secret"]:
+            failed.append("secret-submit")
+        tap(CAPPED)
+        keys("abcdefg")
+        check("max-length", "capped", "abcde")
+        tap(CAPPED)
+        keys("-k", "Home", "-k", "Right", "-k", "Delete", "XYZ")
+        check("max-length-inside", "capped", "aXcde")
+        tap(CAPPED)
+        keys("-k", "Return")
+        got = seen()["events"].count("submit capped")
+        print(f"{'ok  ' if got == 1 else 'FAIL'} {library} submit-single: {got}")
+        if got != 1:
+            failed.append("submit-single")
+        tap(TURNED)
+        keys("keep")
+        tap(TALL)
+        tap(TURNED)
+        chord(["ctrl"], "End")
+        keys("!", "-k", "Return", "more")
+        check("turned-multiline", "turned", "keep!\nmore")
+        tap(TURNED)
+        tap(LOCK)
+        tap(TURNED)
+        keys("no")
+        check("locked-takes-no-keys", "turned", "keep!\nmore")
         tap(LINE)
         keys("hello world")
         check("line-typed", "line", "hello world")
@@ -137,6 +180,49 @@ def run(desktop, library, shots):
             screen.tap(60, 137, settle=settle)
         keys("T")
         check("mouse-triple-click-line", "note", "W beta\nT")
+        # The same text again in place of the selection: the caret goes after it.
+        tap(CLEAR)
+        tap(NOTE)
+        keys("a")
+        chord(["ctrl"], "a")
+        keys("ab")
+        check("same-text-typed", "note", "ab")
+        tap(FOCUS)
+        chord(["ctrl"], "a")
+        chord(["ctrl"], "c")
+        chord(["ctrl"], "v")
+        keys("!")
+        check("same-text-pasted", "note", "ab!")
+        # A held pointer that trembles keeps the word; a drag grows by words.
+        for name, to, want in (("trembling", (47, 119), "Q beta gamma"),
+                               ("word-drag", (90, 118), "Q gamma")):
+            tap(CLEAR)
+            tap(NOTE)
+            keys("alpha beta gamma")
+            screen.tap(45, 118, settle=0.05)
+            client.move(45, 118)
+            client.button(True)
+            screen.sleep(0.1)
+            client.move(*to)
+            screen.sleep(0.1)
+            client.button(False)
+            screen.sleep(0.6)
+            keys("Q")
+            check(f"mouse-{name}", "note", want)
+        # A word wider than the field wraps.
+        tap(CLEAR)
+        tap(NOTE)
+        word = "abcdefghij" * 9
+        keys(word)
+        drive.save(client.frame, shots / f"{library}-long-word.ppm")
+        keys("-k", "Home", "^", "-k", "Up", "-k", "End", "$")
+        got = seen()["note"]
+        # End of the line above is where the last line starts.
+        ok = "$^" in got or "^$" in got
+        ok = ok and got.replace("$", "").replace("^", "") == word
+        print(f"{'ok  ' if ok else 'FAIL'} {library} long-word-lines: {got!r}")
+        if not ok:
+            failed.append("long-word")
         # More lines than the field is high.
         tap(FOCUS)
         chord(["ctrl"], "a")
@@ -171,6 +257,12 @@ def run(desktop, library, shots):
         chord(["ctrl"], "a")
         keys("from js")
         check("line-focused-by-react", "line", "from js")
+        # A password longer than its field slides to keep the caret in view.
+        tap(SECRET)
+        chord(["ctrl"], "a")
+        keys("x" * 60)
+        drive.save(client.frame, shots / f"{library}-long-secret.ppm")
+        check("long-secret", "secret", "x" * 60)
         print("events:", seen().get("events"))
         if process.poll() is not None:
             log.seek(0)

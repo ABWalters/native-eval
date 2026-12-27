@@ -58,12 +58,12 @@ priv fn marks(host: u64, s: Scene, i: u64, x: f32, y: f32, alpha: f32, mut out: 
     let from = std.num.min(s.nodes[i].anchor, s.nodes[i].caret)
     let to = std.num.max(s.nodes[i].anchor, s.nodes[i].caret)
     let lh = line_height(s.nodes[i])
-    let left = x + s.nodes[i].inset.a
-    let top = y + s.nodes[i].inset.b - shift_of(s.nodes[i])
-    let first = line_of(s.nodes[i], from)
+    let left = x + s.nodes[i].inset.a - slide_of(s.nodes[i])
+    let top = y + pad_top(s.nodes[i]) - shift_of(s.nodes[i])
+    let first = if from == to { caret_line(s.nodes[i]) } else { line_of(s.nodes[i], from) }
     let row = top + first.to_f32() * lh
     if from == to {
-        let at = ui.Rect.new(left + offset_x(host, s.nodes[i], from), row, 1.0, lh)
+        let at = ui.Rect.new(left + offset_on(host, s.nodes[i], first, from), row, 1.0, lh)
         out.push(.Rect { at, colour: s.nodes[i].ink, alpha, radius: 0.0 })
         return
     }
@@ -98,9 +98,11 @@ priv fn walk(host: u64, s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, 
         out.push(.Rect { at, colour: fill, alpha, radius })
     }
     borders(s.nodes[i], x, y, alpha, mut out)
-    // A multi-line field scrolls its own text, so it is clipped to its box.
-    let area = s.nodes[i].has_input && s.nodes[i].multiline
+    // A field drawn here scrolls its own text, so it is clipped to its box.
+    let area = s.nodes[i].has_input && own(s.nodes[i])
     let up = if area { shift_of(s.nodes[i]) } else { 0.0 }
+    let slid = if area { slide_of(s.nodes[i]) } else { 0.0 }
+    let down = if area { pad_top(s.nodes[i]) } else { s.nodes[i].inset.b }
     if area {
         out.push(.Clip { at: meet(view, at), radius, tag })
         if s.focus == tag { marks(host, s, i, x, y, alpha, mut out) }
@@ -108,7 +110,7 @@ priv fn walk(host: u64, s: Scene, tag: i32, left: f32, top: f32, view: ui.Rect, 
     for k in 0..s.nodes[i].segs.len() {
         let sx = s.nodes[i].segs[k].x
         let sy = s.nodes[i].segs[k].y
-        let line = ui.Rect.new(x + s.nodes[i].inset.a + sx, y + s.nodes[i].inset.b + sy - up, s.nodes[i].segs[k].w + 4.0, s.nodes[i].segs[k].h)
+        let line = ui.Rect.new(x + s.nodes[i].inset.a + sx - slid, y + down + sy - up, s.nodes[i].segs[k].w + 4.0, s.nodes[i].segs[k].h)
         out.push(.Text { at: line, colour: s.nodes[i].segs[k].colour, alpha, size: s.nodes[i].segs[k].size, face: s.nodes[i].segs[k].face, text: s.nodes[i].segs[k].text.clone() })
     }
     if area { out.push(.End) }
@@ -202,19 +204,22 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
             }
             .Field { at, node } => {
                 let tag = s.nodes[node].tag
-                if s.nodes[node].multiline {
+                if own(s.nodes[node]) {
                     let wrap = v.open_col_at("area", tag.to_u64(), place(at, origin))
                     v.spacer("hit", fixed(at.w), fixed(at.h))
                     // Blood gives `Cmds.focus` to clickable nodes only.
-                    v.on_click(Msg.Dropped)
+                    if s.nodes[node].editable { v.on_click(Msg.Dropped) }
+                    let editable = s.nodes[node].editable
+                    let submits = s.nodes[node].submits
                     v.on_input { move e =>
+                        if !editable && !(e.kind is .Focus) && !(e.kind is .Blur) { return .Pass }
                         match e.kind {
                             .Down { clicks, .. } => .Send(Msg.Point { tag, x: e.x, y: e.y, clicks: std.num.max(1u32, clicks), extend: e.mods.shift })
                             .Move => .Send(Msg.Point { tag, x: e.x, y: e.y, clicks: 0u32, extend: true })
                             .Up { .. } => .Send(Msg.Dropped)
                             .Cancel => .Send(Msg.Dropped)
                             .Text { text } => if text.len() > 0u64 && text.byte(0u64) >= 32u8 { .Send(Msg.Insert { tag, text: text.clone() }) } else { .Pass }
-                            .Key { key, .. } => if edits(key, e.mods) { .Send(Msg.Key { tag, key, mods: e.mods }) } else { .Pass }
+                            .Key { key, .. } => if key is .Enter && submits { .Send(Msg.Submit { tag }) } else if edits(key, e.mods) { .Send(Msg.Key { tag, key, mods: e.mods }) } else { .Pass }
                             .Focus => .Send(Msg.Focused { tag, on: true })
                             .Blur => .Send(Msg.Focused { tag, on: false })
                             _ => .Pass
@@ -229,9 +234,11 @@ priv fn build(s: Scene, items: Vec<Item>, from: u64, origin: ui.Rect, mut v: ui.
                 let style = v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(colour(s.nodes[node].ink, 1.0)), pad: ui.Insets { left: pad.a, top: pad.b, right: pad.c, bottom: pad.d } })
                 let spec = ui.FieldSpec { w: fixed(at.w), h: fixed(at.h), font: .Some(ui.Font.sized(s.nodes[node].input_size, s.nodes[node].input_face)), style }
                 v.field("field", s.nodes[node].placeholder, s.nodes[node].value, spec) { move text => .Typed { tag, text: move text } }
-                // Blood's field keeps every event; this only watches its focus.
+                // Blood's field keeps every event but Enter; this otherwise watches its focus.
+                let submits = s.nodes[node].submits
                 v.on_input { move e =>
                     match e.kind {
+                        .Key { key, .. } => if key is .Enter && submits { .Send(Msg.Submit { tag }) } else { .Pass }
                         .Focus => .Send(Msg.Focused { tag, on: true })
                         .Blur => .Send(Msg.Focused { tag, on: false })
                         _ => .Pass

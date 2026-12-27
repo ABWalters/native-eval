@@ -55,9 +55,17 @@ enum {
 enum { RN_TEXT_HEADER_WORDS = 8, RN_RUN_WORDS = 10 };
 
 /* RN_INPUT: value offset, length, placeholder offset, length, placeholder colour, colour, size,
- * weight, family, flags (1 multiline, 2 editable), inset left, top, right, bottom,
+ * weight, family, flags (RN_INPUT_*), inset left, top, right, bottom,
  * value serial: the library replaces what the field holds when this changes, and only then. */
 enum { RN_INPUT_WORDS = 15 };
+enum {
+  RN_INPUT_MULTILINE = 1,
+  RN_INPUT_EDITABLE = 2,
+  RN_INPUT_SECURE = 4,   /* show the value masked */
+  RN_INPUT_SUBMITS = 8,  /* Enter calls submit */
+  RN_INPUT_BLURS = 16,   /* and then the field loses the keyboard */
+  RN_INPUT_AUTOFOCUS = 32,
+};
 
 typedef struct rn_callbacks {
   void *ctx;
@@ -76,6 +84,8 @@ typedef struct rn_callbacks {
    * time it later spent carrying the batches out. */
   void (*applied)(void *ctx, int64_t cpu_ns);
   void (*closed)(void *ctx);
+  /* Enter in a field whose flags have RN_INPUT_SUBMITS. */
+  void (*submit)(void *ctx, int32_t tag);
 } rn_callbacks;
 
 /* Opens a window of width x height points and runs until quit. Returns 0 on success. */

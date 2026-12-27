@@ -18,6 +18,7 @@ pub extern service Shim {
     fn pointer(phase: u64, tag: u64, x: f32, y: f32) -> u64 = "rn_shim_pointer"
     fn wheel(x: f32, y: f32, dx: f32, dy: f32) -> u64 = "rn_shim_wheel"
     fn text(tag: u64, bytes: [u8]) -> u64 = "rn_shim_text"
+    fn submit(tag: u64) -> u64 = "rn_shim_submit"
     fn focus(tag: u64, on: u64) -> u64 = "rn_shim_focus"
     fn found(id: u64) -> u64 = "rn_shim_found"
     fn wanted() -> u64 = "rn_shim_wanted"

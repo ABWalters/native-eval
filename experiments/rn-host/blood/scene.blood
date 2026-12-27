@@ -55,6 +55,11 @@ pub struct Node {
     input_pad: Box4 = Box4 {}
     placeholder_colour: i32 = 0
     multiline: bool = false
+    editable: bool = true
+    secure: bool = false
+    /// Enter submits, and then gives up the keyboard.
+    submits: bool = false
+    blurs: bool = false
     /// Where each line of a multi-line field starts in its value, or in the placeholder.
     starts: Vec<u64> = []
     /// A multi-line field's text, history, selection in bytes and column kept by Up and Down.
@@ -62,8 +67,17 @@ pub struct Node {
     anchor: u64 = 0u64
     caret: u64 = 0u64
     goal: f32 = -1.0
+    /// The caret is at the end of a broken word's line, not at the start of the next.
+    trail: bool = false
     /// How far a multi-line field's text is scrolled up.
     shift: f32 = 0.0
+    /// Where the pointer went down, what that selected, and whether it has moved since.
+    press_x: f32 = 0.0
+    press_y: f32 = 0.0
+    press_from: u64 = 0u64
+    press_to: u64 = 0u64
+    press_clicks: u32 = 0u32
+    dragged: bool = false
 }
 
 pub struct Scene {
@@ -142,10 +156,20 @@ priv fn read_node(mut n: Node, w: [i32]) {
 priv fn read_input(mut n: Node, w: [i32], blob: [u8]) {
     let serial = w[15u64]
     let replaced = !n.has_input || n.serial != serial
-    n.multiline = (w[10u64] & 1) != 0
+    let owned = n.has_input && own(n)
+    let flags = w[10u64]
+    n.multiline = (flags & 1) != 0
+    n.editable = (flags & 2) != 0
+    n.secure = (flags & 4) != 0
+    n.submits = (flags & 8) != 0
+    n.blurs = (flags & 16) != 0
     if replaced {
         let value = string(blob, w[1u64], w[2u64])
-        if n.multiline { reset(mut n, move value) } else { n.value = move value }
+        if own(n) { reset(mut n, move value) } else { n.value = move value }
+    } else if own(n) && !owned {
+        // Blood's field held the text until now, so the document starts from it.
+        let value = n.value.clone()
+        reset(mut n, move value)
     }
     n.has_input = true
     n.serial = serial
@@ -155,13 +179,17 @@ priv fn read_input(mut n: Node, w: [i32], blob: [u8]) {
     n.input_size = points(w[7u64])
     n.input_face = face(w[8u64], w[9u64] == 1)
     n.input_pad = four(w, 11u64)
-    if n.multiline { field_text(mut n) }
+    if own(n) { field_text(mut n) }
 }
 
-/// A multi-line field is drawn as a text node: this gives it its run.
+/// Whether this library draws and edits the field itself: Blood's `field` is single-line, shows
+/// what is typed and is always editable.
+pub fn own(n: Node) -> bool { n.multiline || n.secure || !n.editable }
+
+/// A field this library draws is a text node: this gives it its run.
 pub fn field_text(mut n: Node) {
     let empty = n.value.len() == 0u64
-    let text = if empty { n.placeholder.clone() } else { n.value.clone() }
+    let text = if empty { n.placeholder.clone() } else { shown(n, 0u64, n.value.len()) }
     n.runs.truncate(0u64)
     n.runs.push(Run { colour: if empty { n.placeholder_colour } else { n.ink }, size: n.input_size, lh: 0.0, face: n.input_face, text: move text })
     n.inset = n.input_pad
@@ -234,7 +262,9 @@ pub fn apply(mut s: Scene, words: [i32], blob: [u8]) {
                 s.nodes[i].stale = true
                 s.stale.push(w[0u64])
             } else if op == 7 {
+                let first = !s.nodes[i].has_input
                 read_input(mut s.nodes[i], w, blob)
+                if first && (w[10u64] & 32) != 0 { s.want = w[0u64] }
                 if s.nodes[i].stale { s.stale.push(w[0u64]) }
             } else if op == 10 {
                 s.want = if w[1u64] != 0 { w[0u64] } else { -w[0u64] }

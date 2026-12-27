@@ -142,6 +142,13 @@ void Mounting::encodeInput(Batch &batch, Node &node) {
   const auto &a = props.textAttributes;
   float size = std::isnan(a.fontSize) ? 14 : a.fontSize;
   const auto &insets = node.view.layoutMetrics.contentInsets;
+  auto submit = props.getNonDefaultSubmitBehavior();
+  uint32_t flags = (props.multiline ? RN_INPUT_MULTILINE : 0u) |
+                   (props.traits.editable ? RN_INPUT_EDITABLE : 0u) |
+                   (props.traits.secureTextEntry ? RN_INPUT_SECURE : 0u) |
+                   (submit != SubmitBehavior::Newline ? RN_INPUT_SUBMITS : 0u) |
+                   (submit == SubmitBehavior::BlurAndSubmit ? RN_INPUT_BLURS : 0u) |
+                   (props.autoFocus ? RN_INPUT_AUTOFOCUS : 0u);
   auto at = batch.begin(RN_INPUT);
   batch.words.push_back(node.view.tag);
   batch.string(node.value);
@@ -151,7 +158,7 @@ void Mounting::encodeInput(Batch &batch, Node &node) {
       {argb(props.placeholderTextColor),
        a.foregroundColor ? argb(a.foregroundColor) : 0xff000000u, units(size),
        static_cast<uint32_t>(fontWeightOf(a)), static_cast<uint32_t>(fontFamilyOf(a)),
-       (props.multiline ? 1u : 0u) | 2u, units(insets.left), units(insets.top),
+       flags, units(insets.left), units(insets.top),
        units(insets.right), units(insets.bottom), node.serial});
   batch.end(at);
 }

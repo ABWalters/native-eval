@@ -77,16 +77,20 @@ Icons are stand-in characters that Inter has.
 
 ## Text input in Blood
 
-A single-line `TextInput` is Blood's own field. Blood's multi-line editor (`View.editor` with
-`SharedDocument`) gets no keys under `ui.app`, so [`blood/edit.blood`](blood/edit.blood) edits a
-multi-line field using Blood's public parts: `ui.doc.Document` for the text and undo history,
-`ui.edit_key`, `ui.edit_step` and `ui.edit_run` for the single-line field's shortcuts and caret
-steps, and `View.on_input` for keys and the pointer.
+A plain single-line `TextInput` is Blood's own field. That field cannot wrap, mask or be read-only,
+and Blood's multi-line editor (`View.editor` with `SharedDocument`) gets no keys under `ui.app`. So
+[`blood/edit.blood`](blood/edit.blood) draws and edits multi-line, password (`secureTextEntry`) and
+`editable={false}` fields using Blood's public parts: `ui.doc.Document` for the text and undo
+history, `ui.edit_key`, `ui.edit_step` and `ui.edit_run` for the single-line field's shortcuts and
+caret steps, and `View.on_input` for keys and the pointer.
 
 Both fields keep React's `value` in control, send `onChangeText`, `onFocus` and `onBlur`, and obey
-`ref.focus()` and `ref.blur()`. The multi-line field also has a caret, selection by keys and mouse
-(double click: word, triple: line), Up, Down, Home, End, word steps with Control, copy, cut, paste,
-undo, redo, and scrolls to keep the caret in view.
+`ref.focus()`, `ref.blur()`, `autoFocus`, `maxLength`, `onSubmitEditing` and `submitBehavior`.
+`maxLength` counts UTF-16 units and may split an emoji made of several code points. A password
+cannot be copied or cut. A field that is not editable takes neither keys nor the pointer. The fields
+this library draws also have a caret, selection by keys and mouse (double click: word, triple:
+line), Up, Down, Home, End, word steps with Control, copy, cut, paste, undo and redo, break words
+wider than the field, and scroll to keep the caret in view.
 
 Missing, because released Blood (0.0.22, under `pkg/ui/`) does not offer it:
 
@@ -95,13 +99,16 @@ Missing, because released Blood (0.0.22, under `pkg/ui/`) does not offer it:
 | No input methods (CJK, on-screen keyboards) or preedit | The Wayland `text-input-v3` bindings, absent from `linux/third_party/`; without them `linux/ui_linux.h` leaves `UI_LINUX_HAS_TEXT_INPUT` unset and no `UI_CAP_IME` is reported |
 | No dead keys or Compose | An xkb compose table in `linux/shell_linux.c` |
 | No screen reader support | An AT-SPI adapter: `linux/shell_linux.c` builds with `UI_LINUX_A11Y_ENABLED 0` |
+| A password or read-only field is this library's code | A masked and a read-only option on `View.field` |
 | Multi-line editing is this library's code | Keyboard routing to `View.editor` under `ui.app`, with a painted caret and selection (`step.blood` and `view.blood` take single-line fields only) |
 
 Missing in this host or library, which Blood does not prevent:
 
-- The host passes no `selection`, `onSelectionChange`, `onKeyPress`, `onSubmitEditing`,
-  `editable`, `secureTextEntry` (a password shows as typed), `maxLength`, `autoFocus` or
-  accessibility props.
-- The multi-line field has no wheel scrolling, scroll bar, blinking caret or context menu, and its
-  caret and selection assume left-to-right text.
+- The host passes no `selection`, `onSelectionChange`, `onKeyPress` or accessibility props.
+- The Rune library ignores `secureTextEntry` (a password shows as typed), `editable`,
+  `autoFocus` and `onSubmitEditing`.
+- When `maxLength` cuts what was typed in the middle of Blood's single-line field, its caret moves
+  to the end.
+- The fields this library draws have no wheel scrolling, scroll bar, blinking caret or context menu,
+  and its caret and selection assume left-to-right text.
 - Undo history is lost when React sets a value other than the one typed.

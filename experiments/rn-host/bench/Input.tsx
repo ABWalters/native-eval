@@ -9,6 +9,11 @@ export function Input() {
   const [note, setNote] = useState('');
   const events = useRef<string[]>([]);
   const changes = useRef(0);
+  const [secret, setSecret] = useState('');
+  const [capped, setCapped] = useState('');
+  const [turned, setTurned] = useState('');
+  const [tall, setTall] = useState(false);
+  const [locked, setLocked] = useState(false);
   const lineRef = useRef<TextInput>(null);
   const noteRef = useRef<TextInput>(null);
   const button = (label: string, top: number, onPress: () => void) => (
@@ -43,8 +48,36 @@ export function Input() {
       {button('blur', 300, () => noteRef.current?.blur())}
       {button('clear', 340, () => setNote(''))}
       {button('focus line', 420, () => lineRef.current?.focus())}
+      <TextInput
+        autoFocus
+        secureTextEntry
+        value={secret}
+        onChangeText={setSecret}
+        onSubmitEditing={() => events.current.push('submit secret')}
+        onBlur={() => events.current.push('blur secret')}
+        style={[field, { top: 460, height: 36 }]}
+      />
+      <TextInput
+        maxLength={5}
+        value={capped}
+        onChangeText={setCapped}
+        submitBehavior="submit"
+        onSubmitEditing={() => events.current.push('submit capped')}
+        style={[field, { top: 510, height: 36 }]}
+      />
+      <TextInput
+        multiline={tall}
+        editable={!locked}
+        value={turned}
+        onChangeText={setTurned}
+        onBlur={() => events.current.push('blur turned')}
+        style={[field, { top: 560, height: 60 }]}
+      />
+      {button('tall', 640, () => setTall(true))}
+      {button('lock', 680, () => setLocked(true))}
       {button('report', 380, () => void Clipboard.setStringAsync(
-        JSON.stringify({ line, note, changes: changes.current, events: events.current })))}
+        JSON.stringify(
+        { line, note, secret, capped, turned, changes: changes.current, events: events.current })))}
     </View>
   );
 }

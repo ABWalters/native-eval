@@ -18,11 +18,20 @@ pub enum Msg {
     Wheel { x: f32, y: f32, dx: f32, dy: f32 }
     Typed { tag: i32, text: str }
     Focused { tag: i32, on: bool }
+    Submit { tag: i32 }
     /// The rest are for a multi-line field, which this library edits itself.
     Insert { tag: i32, text: str }
     Key { tag: i32, key: ui.KeyIn, mods: ui.Mods }
     Point { tag: i32, x: f32, y: f32, clicks: u32, extend: bool }
     Dropped
+}
+
+/// Tells the host that a field took or lost the keyboard, once for each change.
+priv fn focused(mut s: State, tag: i32, on: bool) needs { Shim } {
+    if on == (s.focused == tag) { return }
+    s.focused = if on { tag } else { 0 }
+    s.scene.focus = s.focused
+    let _ = Shim.focus(tag.to_u64(), if on { 1u64 } else { 0u64 })
 }
 
 /// Carries out what the host queued while it was called.
@@ -44,7 +53,12 @@ priv fn take(mut s: State, mut cmds: ui.Cmds<Msg>) needs { Shim, ui.WindowHost }
     }
     let _ = Shim.laid_out(settle_text(s.host, mut s.scene))
     if slot(s.scene, s.focused) is .Some(i) {
-        if s.scene.nodes[i].multiline { follow(mut s.scene.nodes[i]) }
+        if own(s.scene.nodes[i]) { follow(s.host, mut s.scene.nodes[i]) }
+        // A field that stops being editable gives up the keyboard.
+        if !s.scene.nodes[i].editable {
+            focused(mut s, s.focused, false)
+            cmds.focus(ui.Id.none())
+        }
     }
     let _ = Shim.applying(0u64)
     let len = Shim.clipboard_len()
@@ -85,10 +99,12 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Shim
             }
         }
         .Wheel { x, y, dx, dy } => { let _ = Shim.wheel(x, y, dx, dy) }
-        .Focused { tag, on } => {
-            if on { s.focused = tag } else if s.focused == tag { s.focused = 0 }
-            s.scene.focus = s.focused
-            let _ = Shim.focus(tag.to_u64(), if on { 1u64 } else { 0u64 })
+        .Focused { tag, on } => focused(mut s, tag, on)
+        .Submit { tag } => {
+            if slot(s.scene, tag) is .Some(i) {
+                let _ = Shim.submit(tag.to_u64())
+                if s.scene.nodes[i].blurs { cmds.focus(ui.Id.none()) }
+            }
         }
         .Insert { tag, text } => {
             if slot(s.scene, tag) is .Some(i) {

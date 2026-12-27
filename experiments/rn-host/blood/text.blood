@@ -26,6 +26,41 @@ priv fn without_spaces(text: str) -> u64 {
 /// Part of a word: the bytes of one run, its spaces included, and their widths with and without.
 struct Piece { run: u64, start: u64, end: u64, w: f32, ink: f32 }
 
+/// Where the graphemes of `from..to` end, after `from` itself.
+pub fn bounds(text: str, from: u64, to: u64) -> Vec<u64> {
+    let bytes = ui.engine.shell_bytes(text)
+    let out: Vec<u64> = []
+    out.push(from)
+    let at = from
+    while at < to {
+        at = ui.edit_step(bytes.view_of(), 0u64, text.len(), at, true, .Grapheme)
+        out.push(at)
+    }
+    out
+}
+
+/// How much of the word at `from..to` fits `room`, cut between graphemes and never to nothing.
+priv fn fitting(host: u64, text: str, from: u64, to: u64, size: f32, face: u8, room: f32) -> u64
+    needs { ui.WindowHost } {
+    // Looks no further than a line or so, however long the word is.
+    let look = from + 64u64
+    while look < to {
+        let part = text[from..ui.doc.boundary(text, look, .Before)].clone()
+        if width_of(host, part, size, face) > room { break }
+        look += look - from
+    }
+    let ends = bounds(text, from, if look < to { ui.doc.boundary(text, look, .Before) } else { to })
+    if ends.len() < 2u64 { return to }
+    let low = 1u64
+    let high = ends.len() - 1u64
+    while low < high {
+        let mid = (low + high + 1u64) / 2u64
+        let w = width_of(host, text[from..ends[mid]].clone(), size, face)
+        if w <= room { low = mid } else { high = mid - 1u64 }
+    }
+    ends[low]
+}
+
 /// The segments of one line. Neighbouring pieces of a run are painted as one.
 priv fn line(n: Node, pieces: Vec<Piece>, y: f32, lh: f32, room: f32, mut segs: Vec<Seg>) {
     let from = segs.len()
@@ -87,13 +122,24 @@ pub fn layout(host: u64, n: Node, room: f32, mut segs: Vec<Seg>, mut starts: Vec
                 at += 1u64
             } else {
                 let end = word_end(text, at)
+                // A field breaks a word that is wider than itself, so the caret stays in view.
+                let cut = false
+                if n.has_input && n.multiline && room > 0.0 {
+                    let ink_end = at + without_spaces(text[at..end].clone())
+                    let fits = fitting(host, text, at, ink_end, n.runs[r].size, n.runs[r].face, room)
+                    if fits < ink_end {
+                        end = fits
+                        cut = true
+                    }
+                }
                 let bare = without_spaces(text[at..end].clone())
                 let ink = width_of(host, text[at..at + bare].clone(), n.runs[r].size, n.runs[r].face)
                 let w = if bare == end - at { ink } else { width_of(host, text[at..end].clone(), n.runs[r].size, n.runs[r].face) }
                 word.push(Piece { run: r, start: at, end, w, ink })
                 word_ink = word_w + ink
                 word_w += w
-                whole = text.byte(end - 1u64) == ' ' || (end < text.len() && text.byte(end) == '\n')
+                let line_ends = end < text.len() && text.byte(end) == '\n'
+                whole = cut || text.byte(end - 1u64) == ' ' || line_ends
                 at = end
             }
         }
@@ -142,7 +188,9 @@ pub fn settle_text(host: u64, mut s: Scene) -> u64 needs { ui.WindowHost } {
         if slot(s, s.stale[k]) is .Some(i) {
             if !s.nodes[i].stale { continue }
             s.nodes[i].stale = false
-            let room = std.num.max(0.0, s.nodes[i].w - s.nodes[i].inset.a - s.nodes[i].inset.c)
+            let across = std.num.max(0.0, s.nodes[i].w - s.nodes[i].inset.a - s.nodes[i].inset.c)
+            // A single-line field does not wrap.
+            let room = if s.nodes[i].has_input && !s.nodes[i].multiline { -1.0 } else { across }
             let segs: Vec<Seg> = []
             let starts: Vec<u64> = []
             let _ = layout(host, s.nodes[i], room, mut segs, mut starts)
