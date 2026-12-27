@@ -1,6 +1,8 @@
 /* The host's C interface (host/backend.h) over the Blood code in this package. Blood owns the window
  * loop. What the host sends is queued here and Blood takes it, so Blood is never re-entered while it
  * holds its state: a host callback made from Blood may only queue. */
+#define _GNU_SOURCE
+#include <dlfcn.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -62,11 +64,21 @@ static void enter_blood(void) {
   }
 }
 
+/* The benchmark's counters (bench/probe.c, when it is preloaded). */
+enum { APPLIED_AT, OPS, VISITED, PAINTS, LAYOUTS, MEASURES, DRAW_NS, APPLY_NS, HOST_NS = 13 };
+
+static void (*probe)(int, int64_t);
+
+static void count(int counter, int64_t n) {
+  if (probe) probe(counter, n);
+}
+
 API int shim_run(const rn_callbacks *cb, uint32_t width, uint32_t height, const uint8_t *title,
                        uint32_t title_len) {
   (void)title;
   (void)title_len;
   callbacks = *cb;
+  probe = (void (*)(int, int64_t))dlsym(RTLD_DEFAULT, "rn_probe_add");
   window_width = width;
   window_height = height;
   wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
@@ -78,9 +90,9 @@ API int shim_run(const rn_callbacks *cb, uint32_t width, uint32_t height, const 
 API void shim_wake(void) {
   uint64_t one = 1;
   if (write(wake_fd, &one, sizeof one) != sizeof one) return;
-  /* `ui.app` cannot watch a descriptor on Linux (`watch_fd` returns 0, and it then sends the
-   * descriptor's message on every turn, redrawing without end). So an event ends its wait, and the
-   * loop asks rn_shim_waiting. One event at a time: its queue is small. */
+  /* An event ends the window loop's wait, and the loop asks rn_shim_waiting. One event at a time:
+   * its queue is small. Watching the descriptor with `sh.fd` also works, but taps and keys are then
+   * slower (REDRAW.md). */
   uint64_t host = atomic_load(&poke_host);
   if (host && !atomic_exchange(&poked, 1)) {
     enter_blood();
@@ -97,6 +109,12 @@ API void shim_apply(const uint32_t *words, uint32_t nwords, const uint8_t *blob,
   if (last) last->next = b;
   else first = b;
   last = b;
+  count(APPLIED_AT, 0);
+  if (probe) {
+    int64_t ops = 0;
+    for (uint32_t at = 0; at + 2 <= nwords && words[at + 1] >= 2; at += words[at + 1]) ops++;
+    count(OPS, ops);
+  }
 }
 
 API void shim_measure(const uint32_t *words, uint32_t nwords, const uint8_t *blob,
@@ -105,6 +123,7 @@ API void shim_measure(const uint32_t *words, uint32_t nwords, const uint8_t *blo
   while (!window_host) pthread_cond_wait(&ready_cond, &ready_lock);
   uint64_t host = window_host;
   pthread_mutex_unlock(&ready_lock);
+  count(MEASURES, 1);
   enter_blood();
   uint64_t size = rn_blood_measure(host, (const int32_t *)words, nwords, blob, len, max_width);
   *width = (int32_t)(size >> 32);
@@ -148,26 +167,58 @@ uint64_t rn_shim_ready(uint64_t host) {
   return 0;
 }
 
-uint64_t rn_shim_drain(void) {
-  uint64_t count;
-  atomic_store(&poked, 0);
-  if (read(wake_fd, &count, sizeof count) == sizeof count) callbacks.wake(callbacks.ctx);
-  return 0;
-}
-
-/* The sizes of the oldest batch: words in the high half, bytes in the low. 0 when there is none. */
 static int64_t thread_cpu_ns(void) {
   struct timespec t;
   clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
   return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
 }
 
+uint64_t rn_shim_drain(void) {
+  uint64_t pending;
+  atomic_store(&poked, 0);
+  if (read(wake_fd, &pending, sizeof pending) == sizeof pending) {
+    int64_t since = probe ? thread_cpu_ns() : 0;
+    callbacks.wake(callbacks.ctx);
+    if (probe) count(HOST_NS, thread_cpu_ns() - since);
+  }
+  return 0;
+}
+
+/* The sizes of the oldest batch: words in the high half, bytes in the low. 0 when there is none. */
+
 static int64_t applying_since;
 
 /* Around Blood's carrying out of the queued batches, to report its CPU time. */
 uint64_t rn_shim_applying(uint64_t start) {
   if (start) applying_since = thread_cpu_ns();
-  else callbacks.applied(callbacks.ctx, thread_cpu_ns() - applying_since);
+  else {
+    int64_t ns = thread_cpu_ns() - applying_since;
+    count(APPLY_NS, ns);
+    callbacks.applied(callbacks.ctx, ns);
+  }
+  return 0;
+}
+
+static int64_t drawing_since;
+
+/* Before the draw callback. */
+uint64_t rn_shim_drawing(void) {
+  if (probe) drawing_since = thread_cpu_ns();
+  return 0;
+}
+
+/* After it: how many nodes it went over and marks it painted, and the paragraphs laid out again
+ * since the last call. */
+uint64_t rn_shim_drawn(uint64_t visited, uint64_t paints) {
+  if (!probe) return 0;
+  count(DRAW_NS, thread_cpu_ns() - drawing_since);
+  count(VISITED, (int64_t)visited);
+  count(PAINTS, (int64_t)paints);
+  return 0;
+}
+
+uint64_t rn_shim_laid_out(uint64_t paragraphs) {
+  count(LAYOUTS, (int64_t)paragraphs);
   return 0;
 }
 

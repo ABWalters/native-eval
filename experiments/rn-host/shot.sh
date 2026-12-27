@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: experiments/rn-host/shot.sh <null|rune|blood> <bundle> <out.png> [command...]
-# Starts the app in a private headless sway at 390x844, runs `command` (with the sway's
+# Starts the app in a private headless sway at SIZE (390x844), runs `command` (with the sway's
 # environment, so wtype and friends reach it), saves a screenshot and stops.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,7 +16,8 @@ cleanup() {
   rm -rf "$run"
 }
 trap cleanup EXIT
-printf 'output HEADLESS-1 resolution 390x844 scale 1\ndefault_border none\n' >"$run/sway.conf"
+size=${SIZE:-390x844}
+printf 'output HEADLESS-1 resolution %s scale 1\ndefault_border none\n' "$size" >"$run/sway.conf"
 env -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK XDG_RUNTIME_DIR="$run" WLR_BACKENDS=headless \
   WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER="${WLR_RENDERER:-vulkan}" sway -c "$run/sway.conf" >"$run/sway.log" 2>&1 &
 sway_pid=$!
@@ -27,7 +28,7 @@ done
 [ -S "$run/wayland-1" ] || { tail -20 "$run/sway.log" >&2; exit 2; }
 in_sway=(env -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR="$run" WAYLAND_DISPLAY=wayland-1)
 "${in_sway[@]}" RNHOST_FONTS="$cache/rn-host/fonts" \
-  "$("$here/lib.sh" host)" "$("$here/lib.sh" "$lib")" "$bundle" &
+  "$("$here/lib.sh" host)" "$("$here/lib.sh" "$lib")" "$bundle" --size "$size" &
 app_pid=$!
 sleep "${SETTLE:-2}"
 [ $# -eq 0 ] || "${in_sway[@]}" "$@"
