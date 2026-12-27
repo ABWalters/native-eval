@@ -65,7 +65,7 @@ static void enter_blood(void) {
 }
 
 /* The benchmark's counters (bench/probe.c, when it is preloaded). */
-enum { APPLIED_AT, OPS, VISITED, PAINTS, LAYOUTS, MEASURES, DRAW_NS, APPLY_NS };
+enum { APPLIED_AT, OPS, VISITED, PAINTS, LAYOUTS, MEASURES, DRAW_NS, APPLY_NS, HOST_NS = 13 };
 
 static void (*probe)(int, int64_t);
 
@@ -90,9 +90,9 @@ API int shim_run(const rn_callbacks *cb, uint32_t width, uint32_t height, const 
 API void shim_wake(void) {
   uint64_t one = 1;
   if (write(wake_fd, &one, sizeof one) != sizeof one) return;
-  /* `ui.app` cannot watch a descriptor on Linux (`watch_fd` returns 0, and it then sends the
-   * descriptor's message on every turn, redrawing without end). So an event ends its wait, and the
-   * loop asks rn_shim_waiting. One event at a time: its queue is small. */
+  /* An event ends the window loop's wait, and the loop asks rn_shim_waiting. One event at a time:
+   * its queue is small. Watching the descriptor with `sh.fd` also works, but taps and keys are then
+   * slower (REDRAW.md). */
   uint64_t host = atomic_load(&poke_host);
   if (host && !atomic_exchange(&poked, 1)) {
     enter_blood();
@@ -167,19 +167,24 @@ uint64_t rn_shim_ready(uint64_t host) {
   return 0;
 }
 
-uint64_t rn_shim_drain(void) {
-  uint64_t count;
-  atomic_store(&poked, 0);
-  if (read(wake_fd, &count, sizeof count) == sizeof count) callbacks.wake(callbacks.ctx);
-  return 0;
-}
-
-/* The sizes of the oldest batch: words in the high half, bytes in the low. 0 when there is none. */
 static int64_t thread_cpu_ns(void) {
   struct timespec t;
   clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
   return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
 }
+
+uint64_t rn_shim_drain(void) {
+  uint64_t pending;
+  atomic_store(&poked, 0);
+  if (read(wake_fd, &pending, sizeof pending) == sizeof pending) {
+    int64_t since = probe ? thread_cpu_ns() : 0;
+    callbacks.wake(callbacks.ctx);
+    if (probe) count(HOST_NS, thread_cpu_ns() - since);
+  }
+  return 0;
+}
+
+/* The sizes of the oldest batch: words in the high half, bytes in the low. 0 when there is none. */
 
 static int64_t applying_since;
 
