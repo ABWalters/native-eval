@@ -191,7 +191,7 @@ cell's `just test`.
   GTK port has no 0.89. React 19.3.1, React Native Web 0.22, `react-native-svg` 15.16.2 and
   TypeScript 7 stay out of the Expo app for the same reason: SDK 58 does not list them.
 - **`wgpu-native`** v29.0.1.1 is still the latest release. See [LINUX.md](LINUX.md) on the patch.
-- **iOS** builds still use the old Exact, Rune and Blood pins in
+- **iOS** builds of Rune and Blood still use the old pins in
   [`ios.yml`](.github/workflows/ios.yml), which this upgrade did not touch.
 
 ## iOS
@@ -202,11 +202,11 @@ GitHub's standard macOS runners. No Mac of our own, no signing secrets.
 | Stack | How it is built | IPA | Job time |
 | --- | --- | --- | --- |
 | React Native | `expo prebuild`, CocoaPods, `xcodebuild` without signing | 10.5 MB | 11 min |
-| Exact | built from Exact's source with `exact-apple-tool build device core` | 3.1 MB | 22 min |
+| Exact | built from Exact's source with `exact-apple-tool build device core` | 3.1 MB | 32 min |
 | Rune | `cargo build` for the device, then Rune's own `scripts/ios-app` | 15.7 MB | 10 min |
 | Blood | a static library, linked with `clang` to Blood's UIKit host; no Xcode project | 0.9 MB | 7 min |
 
-Job times are single runs with whatever was cached. Waiting for a runner took longer than
+Job times are single runs with whatever was cached (Exact's had no cache). Waiting for a runner took longer than
 building: GitHub cancelled many macOS jobs, `xcode-27` most often, after 15 minutes without one.
 
 **Not checked:** nothing was run on a phone. Only Blood was launched at all (in the Simulator, inbox
