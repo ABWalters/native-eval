@@ -96,6 +96,9 @@ they leave out manifests and build scripts.
 
 ## Limits of this run
 
+- Exact's rows above are from `a4f99825`. Run side by side with `4cf127c6` on 2026-12-29, both fail
+  the jump, tie on the busy screen (tap 24 and 21 ms, key 28 and 27 ms) and scroll alike (10,000
+  rows: 62 frames/s; diff: 55 and 57). Memory read about twice the table's on that day for both.
 - Exact's jump is a failure of this app as written. The cause was not established: the app uses
   the documented `scrollIntoView(list, key)`.
 - Scroll speed is calibrated to 6,000 px/s.
