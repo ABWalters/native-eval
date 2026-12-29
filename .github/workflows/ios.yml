@@ -118,7 +118,7 @@ jobs:
       cancel-in-progress: true
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
-      EXACT_REF: c91cb6c41cb9a7153c8eb96c3b12f262c7d05176 # the commit harness/setup-exact.sh pins
+      EXACT_REF: 4cf127c6e55b2c40b446dda1a7499967b1012a9b # the commit harness/setup-exact.sh pins
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
