@@ -7,7 +7,7 @@ cache=${NATIVE_EVAL_CACHE:-$HOME/.cache/native-eval}
 src=$cache/exact
 bin=$cache/exact-bin/bin
 # The commit the results were measured with. An older clone is moved to it.
-commit=a4f998257ec27bef4ed2a20cb3345ac7f13709e5
+commit=4cf127c6e55b2c40b446dda1a7499967b1012a9b
 [ -d "$src" ] || git clone -q https://github.com/expo/exact "$src"
 git -C "$src" cat-file -e "$commit^{commit}" 2>/dev/null || git -C "$src" fetch -q origin
 git -C "$src" checkout -q "$commit"

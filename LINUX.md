@@ -15,12 +15,17 @@ harness/bench.py          # builds every stack, then measures; about 30 minutes
 | Stack | Shipped files: raw / stripped / gzip (MB) | Startup: median / p95 (ms) | Memory PSS: inbox / diff (MiB) | GPU memory: inbox / diff (MiB) | Idle CPU (% of a core) |
 | --- | --- | --- | --- | --- | --- |
 | React Native | 45.9 / 27.7 / 8.0 | 645 / 661 | 224 / 243 | 8 / 13 | 0.0 |
-| Exact | 96.1 / 54.8 / 14.7 | 204 / 234 | 107 / 127 | 8 / 14 | 0.0 |
+| Exact ¹ | 110.6 / 62.5 / 17.1 | 204 / 234 | 107 / 127 | 8 / 14 | 0.0 |
 | Rune | 65.6 / 52.2 / 23.5 | 54 / 60 | 97 / 101 | 19 / 19 | 0.0 |
 | Blood | 10.8 / 9.2 / 3.6 | 408 / 431 | 66 / 72 | 201 / 201 | 0.3 |
 | React + Blood | 16.0 / 13.4 / 5.5 | 237 / 254 | 94 / 108 | 201 / 203 | 0.0 |
 | React + Rune | 69.5 / 55.0 / 24.6 | 70 / 77 | 124 / 139 | 19 / 19 | 0.0 |
 | Tauri | 12.3 / 8.1 / 3.4 | 476 / 529 | 289 / 310 | 39 / 41 | 0.0 |
+
+¹ Exact's sizes are for `4cf127c6`; its startup and memory are from the older `a4f99825`, measured
+with the rest of the table. Measured side by side on 2026-12-29, the two commits start equally fast
+and `4cf127c6` uses 4% more memory (PSS). That day both read far higher than here (about 650 ms and
+190 MiB on the inbox), for a reason we did not find, so those figures are not in the table.
 
 With a patched `wgpu-native` (below), same method:
 
@@ -94,7 +99,7 @@ from an empty Cargo target directory in under 2 minutes, Tauri in under 1.
 | Stack | Web | iOS | Linux | Main friction seen |
 | --- | --- | --- | --- | --- |
 | React Native | yes | unsigned IPA builds | community GTK 4 port | Expo modules need Linux stand-ins; the port declares a different React Native patch version |
-| Exact | yes, smallest download | unsigned IPA builds | alpha host, partly works | Linux drops CSS features; Copy fails there |
+| Exact | yes, smallest download | unsigned IPA builds | alpha host, partly works | Linux refuses some CSS features; diff text shows through the bottom bar |
 | Rune | yes, large wasm | unsigned IPA builds | works | pre-release, pinned to a commit |
 | Blood | partly | unsigned IPA builds | works | pre-alpha language and library; several workarounds |
 | React + Blood | no (use React Native) | not built | works | you own the renderer and the host |

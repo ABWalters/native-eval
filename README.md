@@ -64,7 +64,7 @@ Tools and build output live in `~/.cache/native-eval` (override with `NATIVE_EVA
 | Needed for | Install |
 | --- | --- |
 | Everything | Node 22+, Rust, `just`, `uv`, Playwright's Chromium (`npx playwright install chromium`) |
-| Linux screenshots | `sway`, `grim`, `wl-clipboard` |
+| Linux screenshots | `sway`, `grim`, `wl-clipboard`; `wtype` to give the window keyboard focus, which Exact needs to copy |
 | React Native on Linux | GTK 4, libsoup 3, clang, CMake, Ninja. Without a system Ninja: `uv venv ~/.cache/native-eval/rn-gtk/venv && VIRTUAL_ENV=~/.cache/native-eval/rn-gtk/venv uv pip install ninja` |
 | Exact | GTK 4, a C compiler, rsync and [Bun](https://bun.sh) 1.4.5+, then `harness/setup-exact.sh`; web also needs `rustup target add wasm32-unknown-unknown` |
 | Rune on web | `rustup target add wasm32-unknown-unknown`; a clone of [anomalyco/rune](https://github.com/anomalyco/rune) at `fe9b5cfd` in `~/.cache/native-eval/rune`; `cargo install wasm-bindgen-cli --version 0.2.131 --root ~/.cache/native-eval/wbg` |

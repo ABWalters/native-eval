@@ -1,7 +1,7 @@
 # Results
 
-Checked 2026-12-25 on one Arch Linux (Omarchy) x86-64 machine. React Native 0.88.2 / Expo SDK 58,
-Exact 0.1.0 (`a4f99825`), Rune `fe9b5cfd`, Blood 0.0.22 (early pre-alpha). See [Upgrades](#upgrades).
+Checked 2026-12-25 (Exact on 2026-12-29) on one Arch Linux (Omarchy) x86-64 machine. React Native 0.88.2 / Expo SDK 58,
+Exact 0.1.0 (`4cf127c6`), Rune `fe9b5cfd`, Blood 0.0.22 (early pre-alpha). See [Upgrades](#upgrades).
 
 Later Linux measurements, with two more React Native variants and a web wrapper: [LINUX.md](LINUX.md).
 
@@ -10,7 +10,7 @@ Later Linux measurements, with two more React Native variants and a web wrapper:
 | | Web | Linux | iOS |
 | --- | --- | --- | --- |
 | **React Native** | **Works** | **Works**, native GTK 4 (community port) | **Built**, not tried on a phone |
-| **Exact** | **Works** | **Partly works**, native GTK 4 (alpha): see-through bottom bar, Copy does not reach the clipboard | **Built**, not tried on a phone |
+| **Exact** | **Works** | **Partly works**, native GTK 4 (alpha): see-through bottom bar, clipped note badge | **Built**, not tried on a phone |
 | **Rune** | **Works** (large: 8.4 MB gzipped wasm) | **Works**, native window | **Built**, not tried on a phone |
 | **Blood** | **Partly works**: stand-in icons, unnamed buttons, needs app and host workarounds | **Works**, native GPU window (Vulkan) | **Built**, inbox seen in the Simulator, not tried on a phone |
 
@@ -44,15 +44,12 @@ Production builds, gzip -9 of every file Chromium fetched on first load
 
 | Stack | Total | Of which fonts |
 | --- | --- | --- |
-| Exact | 31 KB | none bundled (system fonts) |
+| Exact | 28 KB | none bundled (system fonts) |
 | Blood | 1,092 KB | 732 KB (unsubsetted TTF) |
 | React Native | 1,181 KB | 787 KB |
 | Rune | 8,657 KB | subset inside the Wasm |
 
 Blood's own code is small: the Wasm module is 0.9 MB raw and 0.32 MB gzipped.
-
-Exact's previous commit also measures 30 KB this way; the 54 KB published before was not
-reproduced.
 
 ## How far each cell was checked
 
@@ -64,7 +61,7 @@ checks, driven by test ID.
 | React Native web | 7 unit, 15 browser tests, checklist 15/15, type check | Headless Chromium |
 | React Native Linux | 7 unit tests, type check, native build | Inbox, open a PR, Copy (clipboard read back) |
 | Exact web | 10 hostless, 7 browser tests, checklist 15/15 | Headless Chromium |
-| Exact Linux | `exact check linux`, 10 hostless tests, native build | Inbox, open a PR, Copy (failed) |
+| Exact Linux | `exact check linux`, 10 hostless tests, native build | Inbox, open a PR, Copy (clipboard read back) |
 | Rune web | 20 tests, checklist 15/15 (headless native renderer, not wasm) | Headless Chromium: inbox and open a PR |
 | Rune Linux | 20 tests, checklist 15/15 (headless renderer) | Inbox, open a PR, Copy |
 | Blood web | 5 Blood tests, 2 browser tests, checklist 15/15 (headless native binary, not wasm) | Headless Chromium: inbox, open a PR, Copy; by hand-written probe: select a line, type and add a note |
@@ -93,12 +90,15 @@ for Blood.
   1 px borders **on web too**, and the eyebrow is typed in capitals.
 - **Open, Linux:** the bottom bar has no background, so diff text shows through it. A `z-index`
   and a smaller radius did not help.
-- **Open, Linux:** the note badge on a file header is a blank black pill; its number is clipped.
-- **Open, Linux:** Copy shows `Copied` but the clipboard stays empty. Cause not found.
+- **Open, Linux:** the note badge on a file header is a black pill with its number clipped at the
+  left edge.
+- **Copy on Linux needs keyboard focus**, which a window on a desktop has. Without it the button
+  still says `Copied` and nothing is written. A headless compositor has no keyboard, so
+  [`harness/window-shot.sh`](harness/window-shot.sh) adds a virtual one with `wtype`.
 - **Setup is not supported upstream:** the clipboard grant makes Exact compile a presenter from a
   `linux-sdk/` folder that a source install does not have.
-  [`harness/setup-exact.sh`](harness/setup-exact.sh) assembles one; it repeats the steps used here
-  but has not been run from scratch.
+  [`harness/setup-exact.sh`](harness/setup-exact.sh) assembles one. From an empty cache it takes
+  about 12 minutes here, most of it compiling.
 - Linux adds its own title bar and Back button above the app's.
 - Fonts are whatever the machine has; the app bundles none.
 
@@ -177,6 +177,12 @@ cell's `just test`.
 | QuickJS-ng | 0.18.0 → 0.19.0 | No change needed. |
 | Test and build tools | Playwright 1.66.1, esbuild 0.28, TypeScript 7.1 (React desktop only), RN CLI 21, `wasm-bindgen` 0.2.131 | No change needed. |
 
+2026-12-29, Exact only:
+
+| What | From → to | What happened |
+| --- | --- | --- |
+| Exact | `a4f99825` → `4cf127c6` (3,061 commits) | No app change. Seven compiler warnings where there were five. The see-through bar and clipped badge are still there, and Linux still refuses `box-shadow` and `text-transform`, now naming the file and line of each. Linux now draws `font.mono` in a monospace face. Linux files grew from 96 to 111 MB; web went from 31 to 28 KB gzip. |
+
 **Held back**
 
 - **Tauri 3** is an alpha, so the baseline stays on stable 2.x. When tried (3.0.0-alpha.7), it compiled
@@ -185,7 +191,7 @@ cell's `just test`.
   GTK port has no 0.89. React 19.3.1, React Native Web 0.22, `react-native-svg` 15.16.2 and
   TypeScript 7 stay out of the Expo app for the same reason: SDK 58 does not list them.
 - **`wgpu-native`** v29.0.1.1 is still the latest release. See [LINUX.md](LINUX.md) on the patch.
-- **iOS** builds still use the old Exact, Rune and Blood pins in
+- **iOS** builds of Rune and Blood still use the old pins in
   [`ios.yml`](.github/workflows/ios.yml), which this upgrade did not touch.
 
 ## iOS
@@ -196,11 +202,11 @@ GitHub's standard macOS runners. No Mac of our own, no signing secrets.
 | Stack | How it is built | IPA | Job time |
 | --- | --- | --- | --- |
 | React Native | `expo prebuild`, CocoaPods, `xcodebuild` without signing | 10.5 MB | 11 min |
-| Exact | built from Exact's source with `exact-apple-tool build device core` | 3.1 MB | 22 min |
+| Exact | built from Exact's source with `exact-apple-tool build device core` | 3.1 MB | 32 min |
 | Rune | `cargo build` for the device, then Rune's own `scripts/ios-app` | 15.7 MB | 10 min |
 | Blood | a static library, linked with `clang` to Blood's UIKit host; no Xcode project | 0.9 MB | 7 min |
 
-Job times are single runs with whatever was cached. Waiting for a runner took longer than
+Job times are single runs with whatever was cached (Exact's had no cache). Waiting for a runner took longer than
 building: GitHub cancelled many macOS jobs, `xcode-27` most often, after 15 minutes without one.
 
 **Not checked:** nothing was run on a phone. Only Blood was launched at all (in the Simulator, inbox
